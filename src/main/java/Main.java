@@ -24,50 +24,52 @@ public class Main {
                 continue;
             }
 
-            String outputFile = null;
-            int redirectIndex = -1;
+            String stdoutFile = null;
+            String stderrFile = null;
+            List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parts.size(); i++) {
-                if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
-                    redirectIndex = i;
+                String part = parts.get(i);
 
-                    if (i + 1 < parts.size()) {
-                        outputFile = parts.get(i + 1);
-                    }
-
-                    break;
+                if ((part.equals(">") || part.equals("1>")) && i + 1 < parts.size()) {
+                    stdoutFile = parts.get(++i);
+                } else if (part.equals("2>") && i + 1 < parts.size()) {
+                    stderrFile = parts.get(++i);
+                } else {
+                    commandParts.add(part);
                 }
             }
 
-            if (redirectIndex != -1) {
-                parts = new ArrayList<>(parts.subList(0, redirectIndex));
-            }
-
-            if (parts.isEmpty()) {
+            if (commandParts.isEmpty()) {
                 continue;
             }
 
-            String command = parts.get(0);
+            String command = commandParts.get(0);
 
             if (command.equals("exit")) {
                 break;
             }
 
             PrintStream output = System.out;
+            PrintStream error = System.err;
 
-            if (outputFile != null) {
-                output = new PrintStream(new FileOutputStream(outputFile, false));
+            if (stdoutFile != null) {
+                output = new PrintStream(new FileOutputStream(stdoutFile, false));
+            }
+
+            if (stderrFile != null) {
+                error = new PrintStream(new FileOutputStream(stderrFile, false));
             }
 
             try {
                 if (command.equals("echo")) {
-                    output.println(String.join(" ", parts.subList(1, parts.size())));
+                    output.println(String.join(" ", commandParts.subList(1, commandParts.size())));
                 } else if (command.equals("type")) {
-                    if (parts.size() < 2) {
+                    if (commandParts.size() < 2) {
                         continue;
                     }
 
-                    String commandName = parts.get(1);
+                    String commandName = commandParts.get(1);
 
                     if (builtins.contains(commandName)) {
                         output.println(commandName + " is a shell builtin");
@@ -77,33 +79,42 @@ public class Main {
                         if (path != null) {
                             output.println(commandName + " is " + path);
                         } else {
-                            output.println(commandName + ": not found");
+                            error.println(commandName + ": not found");
                         }
                     }
                 } else {
                     String executablePath = findExecutable(command);
 
                     if (executablePath == null) {
-                        System.err.println(command + ": command not found");
+                        error.println(command + ": command not found");
                         continue;
                     }
 
-                    ProcessBuilder processBuilder = new ProcessBuilder(parts);
+                    ProcessBuilder processBuilder = new ProcessBuilder(commandParts);
                     processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-                    if (outputFile != null) {
-                        processBuilder.redirectOutput(new File(outputFile));
+                    if (stdoutFile != null) {
+                        processBuilder.redirectOutput(new File(stdoutFile));
                     } else {
                         processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    if (stderrFile != null) {
+                        processBuilder.redirectError(new File(stderrFile));
+                    } else {
+                        processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = processBuilder.start();
                     process.waitFor();
                 }
             } finally {
-                if (outputFile != null) {
+                if (stdoutFile != null) {
                     output.close();
+                }
+
+                if (stderrFile != null) {
+                    error.close();
                 }
             }
         }
@@ -172,6 +183,32 @@ public class Main {
                     current.setLength(0);
                     argumentStarted = false;
                 }
+            } else if (ch == '2' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                if (argumentStarted) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                    argumentStarted = false;
+                }
+
+                parts.add("2>");
+                i++;
+            } else if (ch == '1' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                if (argumentStarted) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                    argumentStarted = false;
+                }
+
+                parts.add("1>");
+                i++;
+            } else if (ch == '>') {
+                if (argumentStarted) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                    argumentStarted = false;
+                }
+
+                parts.add(">");
             } else {
                 current.append(ch);
                 argumentStarted = true;
