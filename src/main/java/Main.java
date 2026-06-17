@@ -1,4 +1,6 @@
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -16,8 +18,30 @@ public class Main {
                 break;
             }
 
-            String input = scanner.nextLine();
-            List<String> parts = parseInput(input);
+            List<String> parts = parseInput(scanner.nextLine());
+
+            if (parts.isEmpty()) {
+                continue;
+            }
+
+            String outputFile = null;
+            int redirectIndex = -1;
+
+            for (int i = 0; i < parts.size(); i++) {
+                if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
+                    redirectIndex = i;
+
+                    if (i + 1 < parts.size()) {
+                        outputFile = parts.get(i + 1);
+                    }
+
+                    break;
+                }
+            }
+
+            if (redirectIndex != -1) {
+                parts = new ArrayList<>(parts.subList(0, redirectIndex));
+            }
 
             if (parts.isEmpty()) {
                 continue;
@@ -29,42 +53,58 @@ public class Main {
                 break;
             }
 
-            if (command.equals("echo")) {
-                System.out.println(String.join(" ", parts.subList(1, parts.size())));
-            } else if (command.equals("type")) {
-                if (parts.size() < 2) {
-                    continue;
-                }
+            PrintStream output = System.out;
 
-                String commandName = parts.get(1);
+            if (outputFile != null) {
+                output = new PrintStream(new FileOutputStream(outputFile, false));
+            }
 
-                if (builtins.contains(commandName)) {
-                    System.out.println(commandName + " is a shell builtin");
-                } else {
-                    String path = findExecutable(commandName);
-
-                    if (path != null) {
-                        System.out.println(commandName + " is " + path);
-                    } else {
-                        System.out.println(commandName + ": not found");
+            try {
+                if (command.equals("echo")) {
+                    output.println(String.join(" ", parts.subList(1, parts.size())));
+                } else if (command.equals("type")) {
+                    if (parts.size() < 2) {
+                        continue;
                     }
+
+                    String commandName = parts.get(1);
+
+                    if (builtins.contains(commandName)) {
+                        output.println(commandName + " is a shell builtin");
+                    } else {
+                        String path = findExecutable(commandName);
+
+                        if (path != null) {
+                            output.println(commandName + " is " + path);
+                        } else {
+                            output.println(commandName + ": not found");
+                        }
+                    }
+                } else {
+                    String executablePath = findExecutable(command);
+
+                    if (executablePath == null) {
+                        System.err.println(command + ": command not found");
+                        continue;
+                    }
+
+                    ProcessBuilder processBuilder = new ProcessBuilder(parts);
+                    processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                    if (outputFile != null) {
+                        processBuilder.redirectOutput(new File(outputFile));
+                    } else {
+                        processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    Process process = processBuilder.start();
+                    process.waitFor();
                 }
-            } else {
-                String executablePath = findExecutable(command);
-
-                if (executablePath == null) {
-                    System.out.println(command + ": command not found");
-                    continue;
+            } finally {
+                if (outputFile != null) {
+                    output.close();
                 }
-
-                List<String> processCommand = new ArrayList<>(parts);
-                processCommand.set(0, command);
-
-                ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
-                processBuilder.inheritIO();
-
-                Process process = processBuilder.start();
-                process.waitFor();
             }
         }
     }
