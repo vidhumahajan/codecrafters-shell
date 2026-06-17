@@ -16,27 +16,27 @@ public class Main {
                 break;
             }
 
-            String input = scanner.nextLine().trim();
+            String input = scanner.nextLine();
+            List<String> parts = parseInput(input);
 
-            if (input.isEmpty()) {
+            if (parts.isEmpty()) {
                 continue;
             }
 
-            String[] parts = input.split("\\s+");
-            String command = parts[0];
+            String command = parts.get(0);
 
             if (command.equals("exit")) {
                 break;
             }
 
             if (command.equals("echo")) {
-                System.out.println(input.length() > 5 ? input.substring(5) : "");
+                System.out.println(String.join(" ", parts.subList(1, parts.size())));
             } else if (command.equals("type")) {
-                if (parts.length < 2) {
+                if (parts.size() < 2) {
                     continue;
                 }
 
-                String commandName = parts[1];
+                String commandName = parts.get(1);
 
                 if (builtins.contains(commandName)) {
                     System.out.println(commandName + " is a shell builtin");
@@ -57,21 +57,40 @@ public class Main {
                     continue;
                 }
 
-                List<String> processCommand = new ArrayList<>();
-                processCommand.add(command);
-
-                for (int i = 1; i < parts.length; i++) {
-                    processCommand.add(parts[i]);
-                }
-
-                ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
-                processBuilder.environment().put("PATH", System.getenv("PATH"));
+                ProcessBuilder processBuilder = new ProcessBuilder(parts);
                 processBuilder.inheritIO();
 
                 Process process = processBuilder.start();
                 process.waitFor();
             }
         }
+    }
+
+    private static List<String> parseInput(String input) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean insideSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\'') {
+                insideSingleQuotes = !insideSingleQuotes;
+            } else if (Character.isWhitespace(ch) && !insideSingleQuotes) {
+                if (current.length() > 0) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(ch);
+            }
+        }
+
+        if (current.length() > 0) {
+            parts.add(current.toString());
+        }
+
+        return parts;
     }
 
     private static String findExecutable(String commandName) {
