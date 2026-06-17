@@ -73,7 +73,6 @@ public class Main {
         boolean insideSingleQuotes = false;
         boolean insideDoubleQuotes = false;
         boolean argumentStarted = false;
-        boolean escaping = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
@@ -89,23 +88,42 @@ public class Main {
                 continue;
             }
 
-            if (escaping) {
-                current.append(ch);
-                escaping = false;
+            if (insideDoubleQuotes) {
+                if (ch == '"') {
+                    insideDoubleQuotes = false;
+                } else if (ch == '\\' && i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        current.append('\\');
+                    }
+                } else {
+                    current.append(ch);
+                }
+
                 argumentStarted = true;
                 continue;
             }
 
-            if (ch == '\\' && !insideDoubleQuotes) {
-                escaping = true;
+            if (ch == '\\') {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    i++;
+                } else {
+                    current.append('\\');
+                }
+
                 argumentStarted = true;
-            } else if (ch == '\'' && !insideDoubleQuotes) {
+            } else if (ch == '\'') {
                 insideSingleQuotes = true;
                 argumentStarted = true;
             } else if (ch == '"') {
-                insideDoubleQuotes = !insideDoubleQuotes;
+                insideDoubleQuotes = true;
                 argumentStarted = true;
-            } else if (Character.isWhitespace(ch) && !insideDoubleQuotes) {
+            } else if (Character.isWhitespace(ch)) {
                 if (argumentStarted) {
                     parts.add(current.toString());
                     current.setLength(0);
@@ -115,10 +133,6 @@ public class Main {
                 current.append(ch);
                 argumentStarted = true;
             }
-        }
-
-        if (escaping) {
-            current.append('\\');
         }
 
         if (argumentStarted) {
