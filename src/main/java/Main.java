@@ -204,13 +204,21 @@ public class Main {
             }
 
             if (ch == '\t') {
-                String current = input.toString();
-                List<String> matches = findCompletions(current);
+                String currentInput = input.toString();
+                int lastSpace = currentInput.lastIndexOf(' ');
+                boolean completingCommand = lastSpace == -1;
+                String prefix = completingCommand
+                        ? currentInput
+                        : currentInput.substring(lastSpace + 1);
+
+                List<String> matches = completingCommand
+                        ? findCommandCompletions(prefix)
+                        : findFilenameCompletions(prefix);
 
                 if (matches.size() == 1) {
                     String completion = matches.get(0);
                     String remaining =
-                            completion.substring(current.length()) + " ";
+                            completion.substring(prefix.length()) + " ";
 
                     input.append(remaining);
                     System.out.print(remaining);
@@ -218,9 +226,9 @@ public class Main {
                 } else if (matches.size() > 1) {
                     String commonPrefix = longestCommonPrefix(matches);
 
-                    if (commonPrefix.length() > current.length()) {
+                    if (commonPrefix.length() > prefix.length()) {
                         String remaining =
-                                commonPrefix.substring(current.length());
+                                commonPrefix.substring(prefix.length());
 
                         input.append(remaining);
                         System.out.print(remaining);
@@ -261,15 +269,11 @@ public class Main {
         }
     }
 
-    private static List<String> findCompletions(String input) {
-        if (input.contains(" ")) {
-            return List.of();
-        }
-
+    private static List<String> findCommandCompletions(String prefix) {
         Set<String> matches = new TreeSet<>();
 
         for (String builtin : BUILTINS) {
-            if (builtin.startsWith(input)) {
+            if (builtin.startsWith(prefix)) {
                 matches.add(builtin);
             }
         }
@@ -292,10 +296,30 @@ public class Main {
 
                     if (file.isFile()
                             && file.canExecute()
-                            && fileName.startsWith(input)) {
+                            && fileName.startsWith(prefix)) {
                         matches.add(fileName);
                     }
                 }
+            }
+        }
+
+        return new ArrayList<>(matches);
+    }
+
+    private static List<String> findFilenameCompletions(String prefix) {
+        Set<String> matches = new TreeSet<>();
+        File currentDirectory = new File(".");
+        File[] files = currentDirectory.listFiles();
+
+        if (files == null) {
+            return new ArrayList<>();
+        }
+
+        for (File file : files) {
+            String fileName = file.getName();
+
+            if (fileName.startsWith(prefix)) {
+                matches.add(fileName);
             }
         }
 
