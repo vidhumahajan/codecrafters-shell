@@ -218,7 +218,7 @@ public class Main {
             }
 
             if (ch == 127 || ch == '\b') {
-                if (!input.isEmpty()) {
+                if (input.length() > 0) {
                     input.deleteCharAt(input.length() - 1);
                     System.out.print("\b \b");
                     System.out.flush();
@@ -234,6 +234,10 @@ public class Main {
     }
 
     private static String findBuiltinCompletion(String input) {
+        if (input.contains(" ")) {
+            return null;
+        }
+
         if ("echo".startsWith(input)) {
             return "echo";
         }
