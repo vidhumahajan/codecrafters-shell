@@ -4,6 +4,7 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 public class Main {
     private static final Set<String> BUILTINS =
@@ -186,6 +187,7 @@ public class Main {
         System.out.flush();
 
         StringBuilder input = new StringBuilder();
+        boolean previousKeyWasTab = false;
 
         while (true) {
             int value = System.in.read();
@@ -203,21 +205,36 @@ public class Main {
 
             if (ch == '\t') {
                 String current = input.toString();
-                String completion = findCompletion(current);
+                List<String> matches = findCompletions(current);
 
-                if (completion != null) {
+                if (matches.size() == 1) {
+                    String completion = matches.get(0);
                     String remaining =
                             completion.substring(current.length()) + " ";
 
                     input.append(remaining);
                     System.out.print(remaining);
+                    previousKeyWasTab = false;
+                } else if (matches.size() > 1) {
+                    if (!previousKeyWasTab) {
+                        System.out.print('\u0007');
+                        previousKeyWasTab = true;
+                    } else {
+                        System.out.println();
+                        System.out.println(String.join("  ", matches));
+                        System.out.print("$ " + input);
+                        previousKeyWasTab = false;
+                    }
                 } else {
                     System.out.print('\u0007');
+                    previousKeyWasTab = false;
                 }
 
                 System.out.flush();
                 continue;
             }
+
+            previousKeyWasTab = false;
 
             if (ch == 127 || ch == '\b') {
                 if (input.length() > 0) {
@@ -235,12 +252,12 @@ public class Main {
         }
     }
 
-    private static String findCompletion(String input) {
+    private static List<String> findCompletions(String input) {
         if (input.contains(" ")) {
-            return null;
+            return List.of();
         }
 
-        List<String> matches = new ArrayList<>();
+        Set<String> matches = new TreeSet<>();
 
         for (String builtin : BUILTINS) {
             if (builtin.startsWith(input)) {
@@ -266,19 +283,14 @@ public class Main {
 
                     if (file.isFile()
                             && file.canExecute()
-                            && fileName.startsWith(input)
-                            && !matches.contains(fileName)) {
+                            && fileName.startsWith(input)) {
                         matches.add(fileName);
                     }
                 }
             }
         }
 
-        if (matches.size() == 1) {
-            return matches.get(0);
-        }
-
-        return null;
+        return new ArrayList<>(matches);
     }
 
     private static void enableRawMode() {
