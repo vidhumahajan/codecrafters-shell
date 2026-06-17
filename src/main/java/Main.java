@@ -69,14 +69,23 @@ public class Main {
     private static List<String> parseInput(String input) {
         List<String> parts = new ArrayList<>();
         StringBuilder current = new StringBuilder();
+
         boolean insideSingleQuotes = false;
         boolean insideDoubleQuotes = false;
         boolean argumentStarted = false;
+        boolean escaping = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'' && !insideDoubleQuotes) {
+            if (escaping) {
+                current.append(ch);
+                argumentStarted = true;
+                escaping = false;
+            } else if (ch == '\\' && !insideSingleQuotes && !insideDoubleQuotes) {
+                escaping = true;
+                argumentStarted = true;
+            } else if (ch == '\'' && !insideDoubleQuotes) {
                 insideSingleQuotes = !insideSingleQuotes;
                 argumentStarted = true;
             } else if (ch == '"' && !insideSingleQuotes) {
@@ -95,6 +104,10 @@ public class Main {
                 current.append(ch);
                 argumentStarted = true;
             }
+        }
+
+        if (escaping) {
+            current.append('\\');
         }
 
         if (argumentStarted) {
