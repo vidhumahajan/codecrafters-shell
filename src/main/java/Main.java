@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 
@@ -14,16 +16,27 @@ public class Main {
                 break;
             }
 
-            String command = scanner.nextLine();
+            String input = scanner.nextLine().trim();
+
+            if (input.isEmpty()) {
+                continue;
+            }
+
+            String[] parts = input.split("\\s+");
+            String command = parts[0];
 
             if (command.equals("exit")) {
                 break;
             }
 
-            if (command.startsWith("echo ")) {
-                System.out.println(command.substring(5));
-            } else if (command.startsWith("type ")) {
-                String commandName = command.substring(5);
+            if (command.equals("echo")) {
+                System.out.println(input.length() > 5 ? input.substring(5) : "");
+            } else if (command.equals("type")) {
+                if (parts.length < 2) {
+                    continue;
+                }
+
+                String commandName = parts[1];
 
                 if (builtins.contains(commandName)) {
                     System.out.println(commandName + " is a shell builtin");
@@ -37,7 +50,25 @@ public class Main {
                     }
                 }
             } else {
-                System.out.println(command + ": command not found");
+                String executablePath = findExecutable(command);
+
+                if (executablePath == null) {
+                    System.out.println(command + ": command not found");
+                    continue;
+                }
+
+                List<String> processCommand = new ArrayList<>();
+                processCommand.add(executablePath);
+
+                for (int i = 1; i < parts.length; i++) {
+                    processCommand.add(parts[i]);
+                }
+
+                ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
+                processBuilder.inheritIO();
+
+                Process process = processBuilder.start();
+                process.waitFor();
             }
         }
     }
