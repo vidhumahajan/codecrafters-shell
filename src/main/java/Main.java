@@ -57,7 +57,10 @@ public class Main {
                     continue;
                 }
 
-                ProcessBuilder processBuilder = new ProcessBuilder(parts);
+                List<String> processCommand = new ArrayList<>(parts);
+                processCommand.set(0, command);
+
+                ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
                 processBuilder.inheritIO();
 
                 Process process = processBuilder.start();
