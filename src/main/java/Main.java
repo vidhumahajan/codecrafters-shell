@@ -27,20 +27,29 @@ public class Main {
             String stdoutFile = null;
             String stderrFile = null;
             boolean appendStdout = false;
+            boolean appendStderr = false;
+
             List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parts.size(); i++) {
                 String part = parts.get(i);
 
-                if ((part.equals(">") || part.equals("1>")) && i + 1 < parts.size()) {
+                if ((part.equals(">") || part.equals("1>"))
+                        && i + 1 < parts.size()) {
                     stdoutFile = parts.get(++i);
                     appendStdout = false;
                 } else if ((part.equals(">>") || part.equals("1>>"))
                         && i + 1 < parts.size()) {
                     stdoutFile = parts.get(++i);
                     appendStdout = true;
-                } else if (part.equals("2>") && i + 1 < parts.size()) {
+                } else if (part.equals("2>")
+                        && i + 1 < parts.size()) {
                     stderrFile = parts.get(++i);
+                    appendStderr = false;
+                } else if (part.equals("2>>")
+                        && i + 1 < parts.size()) {
+                    stderrFile = parts.get(++i);
+                    appendStderr = true;
                 } else {
                     commandParts.add(part);
                 }
@@ -67,14 +76,17 @@ public class Main {
 
             if (stderrFile != null) {
                 error = new PrintStream(
-                        new FileOutputStream(stderrFile, false)
+                        new FileOutputStream(stderrFile, appendStderr)
                 );
             }
 
             try {
                 if (command.equals("echo")) {
                     output.println(
-                            String.join(" ", commandParts.subList(1, commandParts.size()))
+                            String.join(
+                                    " ",
+                                    commandParts.subList(1, commandParts.size())
+                            )
                     );
                 } else if (command.equals("type")) {
                     if (commandParts.size() < 2) {
@@ -102,16 +114,22 @@ public class Main {
                         continue;
                     }
 
-                    ProcessBuilder processBuilder = new ProcessBuilder(commandParts);
-                    processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    ProcessBuilder processBuilder =
+                            new ProcessBuilder(commandParts);
+
+                    processBuilder.redirectInput(
+                            ProcessBuilder.Redirect.INHERIT
+                    );
 
                     if (stdoutFile != null) {
+                        File file = new File(stdoutFile);
+
                         if (appendStdout) {
                             processBuilder.redirectOutput(
-                                    ProcessBuilder.Redirect.appendTo(new File(stdoutFile))
+                                    ProcessBuilder.Redirect.appendTo(file)
                             );
                         } else {
-                            processBuilder.redirectOutput(new File(stdoutFile));
+                            processBuilder.redirectOutput(file);
                         }
                     } else {
                         processBuilder.redirectOutput(
@@ -120,7 +138,15 @@ public class Main {
                     }
 
                     if (stderrFile != null) {
-                        processBuilder.redirectError(new File(stderrFile));
+                        File file = new File(stderrFile);
+
+                        if (appendStderr) {
+                            processBuilder.redirectError(
+                                    ProcessBuilder.Redirect.appendTo(file)
+                            );
+                        } else {
+                            processBuilder.redirectError(file);
+                        }
                     } else {
                         processBuilder.redirectError(
                                 ProcessBuilder.Redirect.INHERIT
@@ -199,6 +225,14 @@ public class Main {
             } else if (ch == '"') {
                 insideDoubleQuotes = true;
                 argumentStarted = true;
+            } else if (ch == '2'
+                    && i + 2 < input.length()
+                    && input.charAt(i + 1) == '>'
+                    && input.charAt(i + 2) == '>') {
+                addCurrentPart(parts, current, argumentStarted);
+                parts.add("2>>");
+                argumentStarted = false;
+                i += 2;
             } else if (ch == '1'
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
@@ -207,18 +241,18 @@ public class Main {
                 parts.add("1>>");
                 argumentStarted = false;
                 i += 2;
-            } else if (ch == '1'
-                    && i + 1 < input.length()
-                    && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
-                parts.add("1>");
-                argumentStarted = false;
-                i++;
             } else if (ch == '2'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
                 addCurrentPart(parts, current, argumentStarted);
                 parts.add("2>");
+                argumentStarted = false;
+                i++;
+            } else if (ch == '1'
+                    && i + 1 < input.length()
+                    && input.charAt(i + 1) == '>') {
+                addCurrentPart(parts, current, argumentStarted);
+                parts.add("1>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>'
