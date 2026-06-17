@@ -218,8 +218,9 @@ public class Main {
 
                 if (matches.size() == 1) {
                     String completion = matches.get(0);
+                    String suffix = completion.endsWith("/") ? "" : " ";
                     String remaining =
-                            completion.substring(prefix.length()) + " ";
+                            completion.substring(prefix.length()) + suffix;
 
                     input.append(remaining);
                     System.out.print(remaining);
