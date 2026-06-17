@@ -78,23 +78,34 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
+            if (insideSingleQuotes) {
+                if (ch == '\'') {
+                    insideSingleQuotes = false;
+                } else {
+                    current.append(ch);
+                }
+
+                argumentStarted = true;
+                continue;
+            }
+
             if (escaping) {
                 current.append(ch);
-                argumentStarted = true;
                 escaping = false;
-            } else if (ch == '\\' && !insideSingleQuotes && !insideDoubleQuotes) {
+                argumentStarted = true;
+                continue;
+            }
+
+            if (ch == '\\' && !insideDoubleQuotes) {
                 escaping = true;
                 argumentStarted = true;
             } else if (ch == '\'' && !insideDoubleQuotes) {
-                insideSingleQuotes = !insideSingleQuotes;
+                insideSingleQuotes = true;
                 argumentStarted = true;
-            } else if (ch == '"' && !insideSingleQuotes) {
+            } else if (ch == '"') {
                 insideDoubleQuotes = !insideDoubleQuotes;
                 argumentStarted = true;
-            } else if (Character.isWhitespace(ch)
-                    && !insideSingleQuotes
-                    && !insideDoubleQuotes) {
-
+            } else if (Character.isWhitespace(ch) && !insideDoubleQuotes) {
                 if (argumentStarted) {
                     parts.add(current.toString());
                     current.setLength(0);
