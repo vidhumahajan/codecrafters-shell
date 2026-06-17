@@ -70,23 +70,34 @@ public class Main {
         List<String> parts = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean insideSingleQuotes = false;
+        boolean insideDoubleQuotes = false;
+        boolean argumentStarted = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'') {
+            if (ch == '\'' && !insideDoubleQuotes) {
                 insideSingleQuotes = !insideSingleQuotes;
-            } else if (Character.isWhitespace(ch) && !insideSingleQuotes) {
-                if (current.length() > 0) {
+                argumentStarted = true;
+            } else if (ch == '"' && !insideSingleQuotes) {
+                insideDoubleQuotes = !insideDoubleQuotes;
+                argumentStarted = true;
+            } else if (Character.isWhitespace(ch)
+                    && !insideSingleQuotes
+                    && !insideDoubleQuotes) {
+
+                if (argumentStarted) {
                     parts.add(current.toString());
                     current.setLength(0);
+                    argumentStarted = false;
                 }
             } else {
                 current.append(ch);
+                argumentStarted = true;
             }
         }
 
-        if (current.length() > 0) {
+        if (argumentStarted) {
             parts.add(current.toString());
         }
 
