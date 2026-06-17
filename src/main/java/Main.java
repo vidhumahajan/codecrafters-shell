@@ -58,13 +58,14 @@ public class Main {
                 }
 
                 List<String> processCommand = new ArrayList<>();
-                processCommand.add(executablePath);
+                processCommand.add(command);
 
                 for (int i = 1; i < parts.length; i++) {
                     processCommand.add(parts[i]);
                 }
 
                 ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
+                processBuilder.environment().put("PATH", System.getenv("PATH"));
                 processBuilder.inheritIO();
 
                 Process process = processBuilder.start();
