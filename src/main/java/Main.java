@@ -216,7 +216,16 @@ public class Main {
                     System.out.print(remaining);
                     previousKeyWasTab = false;
                 } else if (matches.size() > 1) {
-                    if (!previousKeyWasTab) {
+                    String commonPrefix = longestCommonPrefix(matches);
+
+                    if (commonPrefix.length() > current.length()) {
+                        String remaining =
+                                commonPrefix.substring(current.length());
+
+                        input.append(remaining);
+                        System.out.print(remaining);
+                        previousKeyWasTab = false;
+                    } else if (!previousKeyWasTab) {
                         System.out.print('\u0007');
                         previousKeyWasTab = true;
                     } else {
@@ -291,6 +300,28 @@ public class Main {
         }
 
         return new ArrayList<>(matches);
+    }
+
+    private static String longestCommonPrefix(List<String> values) {
+        if (values.isEmpty()) {
+            return "";
+        }
+
+        String prefix = values.get(0);
+
+        for (int i = 1; i < values.size(); i++) {
+            String value = values.get(i);
+
+            while (!value.startsWith(prefix)) {
+                prefix = prefix.substring(0, prefix.length() - 1);
+
+                if (prefix.isEmpty()) {
+                    return "";
+                }
+            }
+        }
+
+        return prefix;
     }
 
     private static void enableRawMode() {
