@@ -18,7 +18,20 @@ public class Main {
     private static final Map<String, String> COMPLETIONS =
             new HashMap<>();
 
+    private static final List<Job> JOBS = new ArrayList<>();
     private static int nextJobId = 1;
+
+    private static class Job {
+        private final int id;
+        private final Process process;
+        private final String command;
+
+        private Job(int id, Process process, String command) {
+            this.id = id;
+            this.process = process;
+            this.command = command;
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         enableRawMode();
@@ -165,6 +178,7 @@ public class Main {
                             COMPLETIONS.remove(commandParts.get(2));
                         }
                     } else if (command.equals("jobs")) {
+                        printJobs(output);
                     } else {
                         String executablePath = findExecutable(command);
 
@@ -214,6 +228,16 @@ public class Main {
 
                         if (background) {
                             Process process = processBuilder.start();
+                            String jobCommand =
+                                    String.join(" ", commandParts) + " &";
+
+                            Job job = new Job(
+                                    nextJobId,
+                                    process,
+                                    jobCommand
+                            );
+
+                            JOBS.add(job);
 
                             System.out.println(
                                     "[" + nextJobId + "] " + process.pid()
@@ -241,6 +265,22 @@ public class Main {
             }
         } finally {
             disableRawMode();
+        }
+    }
+
+    private static void printJobs(PrintStream output) {
+        for (Job job : JOBS) {
+            if (job.process.isAlive()) {
+                String jobNumber = "[" + job.id + "]+";
+                String status = String.format("%-24s", "Running");
+
+                output.println(
+                        jobNumber
+                                + "  "
+                                + status
+                                + job.command
+                );
+            }
         }
     }
 
