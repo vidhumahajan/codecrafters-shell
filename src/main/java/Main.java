@@ -6,6 +6,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +20,7 @@ public class Main {
             new HashMap<>();
 
     private static final List<Job> JOBS = new ArrayList<>();
+
     private static int nextJobId = 1;
 
     private static class Job {
@@ -287,15 +289,15 @@ public class Main {
             Process process = processBuilder.start();
 
             String jobCommand =
-                    String.join(" ", commandParts) + " &";
+                    String.join(" ", commandParts);
 
-            Job job = new Job(
-                    nextJobId,
-                    process,
-                    jobCommand
+            JOBS.add(
+                    new Job(
+                            nextJobId,
+                            process,
+                            jobCommand
+                    )
             );
-
-            JOBS.add(job);
 
             System.out.println(
                     "[" + nextJobId + "] " + process.pid()
@@ -313,34 +315,55 @@ public class Main {
     }
 
     private static void printJobs(PrintStream output) {
-        List<Job> runningJobs = new ArrayList<>();
-
-        for (Job job : JOBS) {
-            if (job.process.isAlive()) {
-                runningJobs.add(job);
-            }
-        }
-
-        for (int i = 0; i < runningJobs.size(); i++) {
-            Job job = runningJobs.get(i);
+        for (int i = 0; i < JOBS.size(); i++) {
+            Job job = JOBS.get(i);
 
             String marker = " ";
 
-            if (i == runningJobs.size() - 1) {
+            if (i == JOBS.size() - 1) {
                 marker = "+";
-            } else if (i == runningJobs.size() - 2) {
+            } else if (i == JOBS.size() - 2) {
                 marker = "-";
             }
 
-            output.println(
-                    "["
-                            + job.id
-                            + "]"
-                            + marker
-                            + "  "
-                            + String.format("%-24s", "Running")
-                            + job.command
-            );
+            if (job.process.isAlive()) {
+                output.println(
+                        "["
+                                + job.id
+                                + "]"
+                                + marker
+                                + "  "
+                                + String.format("%-24s", "Running")
+                                + job.command
+                                + " &"
+                );
+            } else {
+                output.println(
+                        "["
+                                + job.id
+                                + "]"
+                                + marker
+                                + "  "
+                                + String.format("%-24s", "Done")
+                                + job.command
+                );
+            }
+        }
+
+        Iterator<Job> iterator = JOBS.iterator();
+
+        while (iterator.hasNext()) {
+            Job job = iterator.next();
+
+            if (!job.process.isAlive()) {
+                try {
+                    job.process.waitFor();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+
+                iterator.remove();
+            }
         }
     }
 
