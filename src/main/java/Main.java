@@ -243,26 +243,36 @@ public class Main {
 
                 if (currentInput.contains(" ")
                         && COMPLETIONS.containsKey(commandName)) {
-                    List<String> matches =
-                            runCompleter(COMPLETIONS.get(commandName));
+                    String currentWord = getCurrentWord(currentInput);
+                    String previousWord = getPreviousWord(currentInput);
 
-                    int lastSpace = currentInput.lastIndexOf(' ');
-                    String prefix = currentInput.substring(lastSpace + 1);
+                    List<String> matches = runCompleter(
+                            COMPLETIONS.get(commandName),
+                            commandName,
+                            currentWord,
+                            previousWord
+                    );
 
                     if (matches.isEmpty()) {
                         System.out.print('\u0007');
                     } else if (matches.size() == 1) {
                         String completion = matches.get(0);
 
-                        if (completion.startsWith(prefix)) {
+                        if (completion.startsWith(currentWord)) {
                             String remaining =
-                                    completion.substring(prefix.length()) + " ";
+                                    completion.substring(
+                                            currentWord.length()
+                                    ) + " ";
 
                             input.append(remaining);
                             System.out.print(remaining);
                         } else {
-                            for (int i = 0; i < prefix.length(); i++) {
-                                input.deleteCharAt(input.length() - 1);
+                            for (int i = 0;
+                                 i < currentWord.length();
+                                 i++) {
+                                input.deleteCharAt(
+                                        input.length() - 1
+                                );
                                 System.out.print("\b \b");
                             }
 
@@ -289,19 +299,25 @@ public class Main {
 
                 if (matches.size() == 1) {
                     String completion = matches.get(0);
-                    String suffix = completion.endsWith("/") ? "" : " ";
+                    String suffix =
+                            completion.endsWith("/") ? "" : " ";
+
                     String remaining =
-                            completion.substring(prefix.length()) + suffix;
+                            completion.substring(prefix.length())
+                                    + suffix;
 
                     input.append(remaining);
                     System.out.print(remaining);
                     previousKeyWasTab = false;
                 } else if (matches.size() > 1) {
-                    String commonPrefix = longestCommonPrefix(matches);
+                    String commonPrefix =
+                            longestCommonPrefix(matches);
 
                     if (commonPrefix.length() > prefix.length()) {
                         String remaining =
-                                commonPrefix.substring(prefix.length());
+                                commonPrefix.substring(
+                                        prefix.length()
+                                );
 
                         input.append(remaining);
                         System.out.print(remaining);
@@ -311,7 +327,9 @@ public class Main {
                         previousKeyWasTab = true;
                     } else {
                         System.out.println();
-                        System.out.println(String.join("  ", matches));
+                        System.out.println(
+                                String.join("  ", matches)
+                        );
                         System.out.print("$ " + input);
                         previousKeyWasTab = false;
                     }
@@ -353,17 +371,62 @@ public class Main {
         return trimmed.substring(0, firstSpace);
     }
 
-    private static List<String> runCompleter(String scriptPath)
-            throws Exception {
+    private static String getCurrentWord(String input) {
+        if (input.endsWith(" ")) {
+            return "";
+        }
+
+        int lastSpace = input.lastIndexOf(' ');
+
+        if (lastSpace == -1) {
+            return input;
+        }
+
+        return input.substring(lastSpace + 1);
+    }
+
+    private static String getPreviousWord(String input) {
+        String trimmedRight = input.stripTrailing();
+
+        if (trimmedRight.isEmpty()) {
+            return "";
+        }
+
+        String[] words = trimmedRight.split("\\s+");
+
+        if (input.endsWith(" ")) {
+            return words[words.length - 1];
+        }
+
+        if (words.length < 2) {
+            return "";
+        }
+
+        return words[words.length - 2];
+    }
+
+    private static List<String> runCompleter(
+            String scriptPath,
+            String commandName,
+            String currentWord,
+            String previousWord
+    ) throws Exception {
         List<String> matches = new ArrayList<>();
 
         ProcessBuilder processBuilder =
-                new ProcessBuilder(scriptPath);
+                new ProcessBuilder(
+                        scriptPath,
+                        commandName,
+                        currentWord,
+                        previousWord
+                );
 
         Process process = processBuilder.start();
 
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream())
+                new InputStreamReader(
+                        process.getInputStream()
+                )
         )) {
             String line;
 
@@ -378,7 +441,9 @@ public class Main {
         return matches;
     }
 
-    private static List<String> findCommandCompletions(String prefix) {
+    private static List<String> findCommandCompletions(
+            String prefix
+    ) {
         Set<String> matches = new TreeSet<>();
 
         for (String builtin : BUILTINS) {
@@ -390,7 +455,8 @@ public class Main {
         String pathValue = System.getenv("PATH");
 
         if (pathValue != null) {
-            String[] directories = pathValue.split(File.pathSeparator);
+            String[] directories =
+                    pathValue.split(File.pathSeparator);
 
             for (String directory : directories) {
                 File folder = new File(directory);
@@ -415,7 +481,9 @@ public class Main {
         return new ArrayList<>(matches);
     }
 
-    private static List<String> findFilenameCompletions(String prefix) {
+    private static List<String> findFilenameCompletions(
+            String prefix
+    ) {
         Set<String> matches = new TreeSet<>();
 
         int lastSlash = prefix.lastIndexOf('/');
@@ -424,8 +492,10 @@ public class Main {
         String displayedPath;
 
         if (lastSlash >= 0) {
-            directoryPath = prefix.substring(0, lastSlash + 1);
-            filePrefix = prefix.substring(lastSlash + 1);
+            directoryPath =
+                    prefix.substring(0, lastSlash + 1);
+            filePrefix =
+                    prefix.substring(lastSlash + 1);
             displayedPath = directoryPath;
         } else {
             directoryPath = ".";
@@ -444,7 +514,8 @@ public class Main {
             String name = entry.getName();
 
             if (name.startsWith(filePrefix)) {
-                String completion = displayedPath + name;
+                String completion =
+                        displayedPath + name;
 
                 if (entry.isDirectory()) {
                     completion += "/";
@@ -457,7 +528,9 @@ public class Main {
         return new ArrayList<>(matches);
     }
 
-    private static String longestCommonPrefix(List<String> values) {
+    private static String longestCommonPrefix(
+            List<String> values
+    ) {
         if (values.isEmpty()) {
             return "";
         }
@@ -468,7 +541,10 @@ public class Main {
             String value = values.get(i);
 
             while (!value.startsWith(prefix)) {
-                prefix = prefix.substring(0, prefix.length() - 1);
+                prefix = prefix.substring(
+                        0,
+                        prefix.length() - 1
+                );
 
                 if (prefix.isEmpty()) {
                     return "";
@@ -526,7 +602,8 @@ public class Main {
             if (insideDoubleQuotes) {
                 if (ch == '"') {
                     insideDoubleQuotes = false;
-                } else if (ch == '\\' && i + 1 < input.length()) {
+                } else if (ch == '\\'
+                        && i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
 
                     if (next == '"' || next == '\\') {
@@ -562,7 +639,11 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add("2>>");
                 argumentStarted = false;
                 i += 2;
@@ -570,33 +651,53 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add("1>>");
                 argumentStarted = false;
                 i += 2;
             } else if (ch == '2'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add("2>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '1'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add("1>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add(">>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
                 parts.add(">");
                 argumentStarted = false;
             } else if (Character.isWhitespace(ch)) {
@@ -629,17 +730,21 @@ public class Main {
         }
     }
 
-    private static String findExecutable(String commandName) {
+    private static String findExecutable(
+            String commandName
+    ) {
         String pathVariable = System.getenv("PATH");
 
         if (pathVariable == null) {
             return null;
         }
 
-        String[] directories = pathVariable.split(File.pathSeparator);
+        String[] directories =
+                pathVariable.split(File.pathSeparator);
 
         for (String directory : directories) {
-            File file = new File(directory, commandName);
+            File file =
+                    new File(directory, commandName);
 
             if (file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath();
