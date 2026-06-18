@@ -12,8 +12,11 @@ import java.util.Map;
 public class Main {
     private static final List<String> history = new ArrayList<>();
     private static final Map<Integer, BackgroundJob> backgroundJobs = new HashMap<>();
+
     private static Path currentDirectory =
-            Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
+            Paths.get(System.getProperty("user.dir"))
+                    .toAbsolutePath()
+                    .normalize();
 
     private static class ParsedInput {
         List<List<String>> pipeline;
@@ -404,8 +407,7 @@ public class Main {
         if (isBuiltin(target)) {
             output = target + " is a shell builtin";
         } else {
-            String executablePath =
-                    findExecutable(target);
+            String executablePath = findExecutable(target);
 
             if (executablePath != null) {
                 output = target + " is " + executablePath;
@@ -449,24 +451,21 @@ public class Main {
     }
 
     private static List<String> prepareJobsCommand() {
+        List<Integer> activeJobs = getActiveJobNumbers();
         StringBuilder output = new StringBuilder();
 
-        List<Integer> numbers =
-                new ArrayList<>(backgroundJobs.keySet());
+        for (int i = 0; i < activeJobs.size(); i++) {
+            int number = activeJobs.get(i);
+            BackgroundJob job = backgroundJobs.get(number);
+            String marker = getJobMarker(activeJobs, i);
 
-        numbers.sort(Integer::compareTo);
-
-        for (int number : numbers) {
-            BackgroundJob job =
-                    backgroundJobs.get(number);
-
-            if (job != null && job.isAlive()) {
-                output.append("[")
-                        .append(number)
-                        .append("]+  Running                 ")
-                        .append(job.commandLine)
-                        .append("\n");
-            }
+            output.append("[")
+                    .append(number)
+                    .append("]")
+                    .append(marker)
+                    .append("  Running                 ")
+                    .append(job.commandLine)
+                    .append("\n");
         }
 
         return List.of(
@@ -481,8 +480,7 @@ public class Main {
             List<String> commandParts
     ) {
         String command = commandParts.get(0);
-        String executablePath =
-                findExecutable(command);
+        String executablePath = findExecutable(command);
 
         if (executablePath == null) {
             System.out.println(
@@ -550,37 +548,61 @@ public class Main {
     }
 
     private static void handleJobs() {
-        List<Integer> numbers =
-                new ArrayList<>(backgroundJobs.keySet());
+        List<Integer> activeJobs = getActiveJobNumbers();
 
-        numbers.sort(Integer::compareTo);
+        for (int i = 0; i < activeJobs.size(); i++) {
+            int number = activeJobs.get(i);
+            BackgroundJob job = backgroundJobs.get(number);
+            String marker = getJobMarker(activeJobs, i);
 
-        for (int number : numbers) {
-            BackgroundJob job =
-                    backgroundJobs.get(number);
-
-            if (job != null && job.isAlive()) {
-                System.out.println(
-                        "[" + number
-                                + "]+  Running                 "
-                                + job.commandLine
-                );
-            }
+            System.out.println(
+                    "[" + number + "]"
+                            + marker
+                            + "  Running                 "
+                            + job.commandLine
+            );
         }
     }
 
-    private static void printCompletedJobs() {
-        List<Integer> completedJobs =
-                new ArrayList<>();
+    private static List<Integer> getActiveJobNumbers() {
+        List<Integer> activeJobs = new ArrayList<>();
 
-        List<Integer> numbers =
+        for (Map.Entry<Integer, BackgroundJob> entry
+                : backgroundJobs.entrySet()) {
+            if (entry.getValue().isAlive()) {
+                activeJobs.add(entry.getKey());
+            }
+        }
+
+        activeJobs.sort(Integer::compareTo);
+
+        return activeJobs;
+    }
+
+    private static String getJobMarker(
+            List<Integer> activeJobs,
+            int index
+    ) {
+        if (index == activeJobs.size() - 1) {
+            return "+";
+        }
+
+        if (index == activeJobs.size() - 2) {
+            return "-";
+        }
+
+        return " ";
+    }
+
+    private static void printCompletedJobs() {
+        List<Integer> completedJobs = new ArrayList<>();
+        List<Integer> allJobs =
                 new ArrayList<>(backgroundJobs.keySet());
 
-        numbers.sort(Integer::compareTo);
+        allJobs.sort(Integer::compareTo);
 
-        for (int number : numbers) {
-            BackgroundJob job =
-                    backgroundJobs.get(number);
+        for (int number : allJobs) {
+            BackgroundJob job = backgroundJobs.get(number);
 
             if (job != null && !job.isAlive()) {
                 System.out.println(
@@ -682,8 +704,7 @@ public class Main {
             return;
         }
 
-        String executablePath =
-                findExecutable(target);
+        String executablePath = findExecutable(target);
 
         if (executablePath != null) {
             System.out.println(
@@ -774,7 +795,7 @@ public class Main {
                     .substring(0, lastIndex)
                     .trim();
 
-            commandLine = input;
+            commandLine = input + " &";
         }
 
         return new ParsedInput(
