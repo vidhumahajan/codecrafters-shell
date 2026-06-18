@@ -3,9 +3,16 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
  
 public class Main {
+ 
+    private static final Set<String> BUILTINS = new HashSet<>(
+        Arrays.asList("echo", "exit", "type", "pwd", "cd")
+    );
  
     public static void main(String[] args) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
@@ -33,6 +40,28 @@ public class Main {
             switch (command) {
                 case "pwd":
                     System.out.println(currentDirectory.getAbsolutePath());
+                    break;
+ 
+                case "type":
+                    if (parts.length < 2) {
+                        System.out.println("type: missing argument");
+                    } else {
+                        String target = parts[1];
+                        if (BUILTINS.contains(target)) {
+                            System.out.println(target + " is a shell builtin");
+                        } else {
+                            String path = findInPath(target);
+                            if (path != null) {
+                                System.out.println(target + " is " + path);
+                            } else {
+                                System.out.println(target + ": not found");
+                            }
+                        }
+                    }
+                    break;
+ 
+                case "echo":
+                    System.out.println(input.substring(5).trim());
                     break;
  
                 case "cd":
@@ -69,6 +98,18 @@ public class Main {
                     break;
             }
         }
+    }
+ 
+    private static String findInPath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) return null;
+        for (String dir : pathEnv.split(":")) {
+            File f = new File(dir, command);
+            if (f.exists() && f.canExecute()) {
+                return f.getAbsolutePath();
+            }
+        }
+        return null;
     }
  
     private static void runExternalCommand(String[] parts, File workingDir) {
