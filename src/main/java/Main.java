@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -255,8 +256,11 @@ public class Main {
                             currentInput
                     );
 
+                    Collections.sort(matches);
+
                     if (matches.isEmpty()) {
                         System.out.print('\u0007');
+                        previousKeyWasTab = false;
                     } else if (matches.size() == 1) {
                         String completion = matches.get(0);
 
@@ -281,9 +285,18 @@ public class Main {
                             input.append(completion).append(" ");
                             System.out.print(completion + " ");
                         }
+
+                        previousKeyWasTab = false;
+                    } else if (!previousKeyWasTab) {
+                        System.out.print('\u0007');
+                        previousKeyWasTab = true;
+                    } else {
+                        System.out.println();
+                        System.out.println(String.join("  ", matches));
+                        System.out.print("$ " + input);
+                        previousKeyWasTab = false;
                     }
 
-                    previousKeyWasTab = false;
                     System.out.flush();
                     continue;
                 }
