@@ -1,5 +1,7 @@
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -237,6 +239,47 @@ public class Main {
 
             if (ch == '\t') {
                 String currentInput = input.toString();
+                String commandName = getCommandName(currentInput);
+
+                if (currentInput.contains(" ")
+                        && COMPLETIONS.containsKey(commandName)) {
+                    List<String> matches =
+                            runCompleter(COMPLETIONS.get(commandName));
+
+                    int lastSpace = currentInput.lastIndexOf(' ');
+                    String prefix = currentInput.substring(lastSpace + 1);
+
+                    if (matches.size() == 1) {
+                        String completion = matches.get(0);
+
+                        if (completion.startsWith(prefix)) {
+                            String remaining =
+                                    completion.substring(prefix.length()) + " ";
+
+                            input.append(remaining);
+                            System.out.print(remaining);
+                        } else {
+                            int removeCount = prefix.length();
+
+                            for (int i = 0; i < removeCount; i++) {
+                                input.deleteCharAt(input.length() - 1);
+                                System.out.print("\b \b");
+                            }
+
+                            input.append(completion).append(" ");
+                            System.out.print(completion + " ");
+                        }
+
+                        previousKeyWasTab = false;
+                    } else {
+                        System.out.print('\u0007');
+                        previousKeyWasTab = false;
+                    }
+
+                    System.out.flush();
+                    continue;
+                }
+
                 int lastSpace = currentInput.lastIndexOf(' ');
                 boolean completingCommand = lastSpace == -1;
 
@@ -301,6 +344,46 @@ public class Main {
             System.out.print(ch);
             System.out.flush();
         }
+    }
+
+    private static String getCommandName(String input) {
+        String trimmed = input.stripLeading();
+        int firstSpace = trimmed.indexOf(' ');
+
+        if (firstSpace == -1) {
+            return trimmed;
+        }
+
+        return trimmed.substring(0, firstSpace);
+    }
+
+    private static List<String> runCompleter(String scriptPath)
+            throws Exception {
+        List<String> matches = new ArrayList<>();
+
+        ProcessBuilder processBuilder =
+                new ProcessBuilder(scriptPath);
+
+        processBuilder.redirectError(
+                ProcessBuilder.Redirect.INHERIT
+        );
+
+        Process process = processBuilder.start();
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream())
+        )) {
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                if (!line.isEmpty()) {
+                    matches.add(line);
+                }
+            }
+        }
+
+        process.waitFor();
+        return matches;
     }
 
     private static List<String> findCommandCompletions(String prefix) {
