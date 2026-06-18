@@ -1,0 +1,149 @@
+Initiating test run...
+
+[33mΓÅ│ Turbo test runners busy. You are in queue.[0m
+
+[33mUpgrade to skip the wait: https://codecrafters.io/turbo[0m
+
+Running tests on your code. Logs should appear shortly...
+
+[33m[compile][0m [ERROR] COMPILATION ERROR : 
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[20,8] class CommandRegistry is public, should be declared in a file named CommandRegistry.java
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[3,11] package dto does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[4,13] package utils does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[18,24] package constants does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[23,38] cannot find symbol
+[33m[compile][0m   symbol:   class CommandHandler
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[53,18] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[140,13] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[173,13] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[261,13] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[360,13] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[24,13] cannot find symbol
+[33m[compile][0m   symbol:   variable echo
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[27,13] cannot find symbol
+[33m[compile][0m   symbol:   variable pwd
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[30,13] cannot find symbol
+[33m[compile][0m   symbol:   variable cd
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[33,13] cannot find symbol
+[33m[compile][0m   symbol:   variable type
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[41,13] cannot find symbol
+[33m[compile][0m   symbol:   variable exit
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[44,13] cannot find symbol
+[33m[compile][0m   symbol:   variable history
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[23,71] incompatible types: cannot infer type-variable(s) K,V
+[33m[compile][0m     (argument mismatch; java.lang.Object is not a functional interface)
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[28,36] cannot find symbol
+[33m[compile][0m   symbol:   variable DirectoryScanner
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[31,21] cannot find symbol
+[33m[compile][0m   symbol:   variable DirectoryScanner
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[62,17] cannot find symbol
+[33m[compile][0m   symbol:   class ParsedCommand
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[179,9] cannot find symbol
+[33m[compile][0m   symbol:   class CommandHandler
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[266,17] cannot find symbol
+[33m[compile][0m   symbol:   variable DirectoryScanner
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[289,25] cannot find symbol
+[33m[compile][0m   symbol:   variable DirectoryScanner
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[343,17] cannot find symbol
+[33m[compile][0m   symbol:   variable DirectoryScanner
+[33m[compile][0m   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.15.0:compile (default-compile) on project codecrafters-shell: Compilation failure: Compilation failure: 
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[20,8] class CommandRegistry is public, should be declared in a file named CommandRegistry.java
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[3,11] package dto does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[4,13] package utils does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[18,24] package constants does not exist
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[23,38] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class CommandHandler
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[53,18] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[140,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[173,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[261,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[360,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[24,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable echo
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[27,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable pwd
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[30,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable cd
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[33,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable type
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[41,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable exit
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[44,13] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable history
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[23,71] incompatible types: cannot infer type-variable(s) K,V
+[33m[compile][0m [ERROR]     (argument mismatch; java.lang.Object is not a functional interface)
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[28,36] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable DirectoryScanner
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[31,21] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable DirectoryScanner
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[62,17] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class ParsedCommand
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[179,9] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   class CommandHandler
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[266,17] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable DirectoryScanner
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[289,25] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable DirectoryScanner
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] /app/src/main/java/Main.java:[343,17] cannot find symbol
+[33m[compile][0m [ERROR]   symbol:   variable DirectoryScanner
+[33m[compile][0m [ERROR]   location: class handlers.CommandRegistry
+[33m[compile][0m [ERROR] -> [Help 1]
+[33m[compile][0m [ERROR] 
+[33m[compile][0m [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[33m[compile][0m [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[33m[compile][0m [ERROR] 
+[33m[compile][0m [ERROR] For more information about the errors and possible solutions, please read the following articles:
+[33m[compile][0m [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+[33m[compile][0m [31mLooks like your code failed to compile.[0m
+[33m[compile][0m [31mIf you think this is a CodeCrafters error, please let us know at hello@codecrafters.io.[0m
+
+
+View our article on debugging test failures: https://codecrafters.io/debug
+
