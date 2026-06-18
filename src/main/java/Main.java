@@ -315,16 +315,10 @@ public class Main {
     }
 
     private static void printJobs(PrintStream output) {
-        for (int i = 0; i < JOBS.size(); i++) {
-            Job job = JOBS.get(i);
+        List<Job> snapshot = new ArrayList<>(JOBS);
 
-            String marker = " ";
-
-            if (i == JOBS.size() - 1) {
-                marker = "+";
-            } else if (i == JOBS.size() - 2) {
-                marker = "-";
-            }
+        for (Job job : snapshot) {
+            String marker = getMarker(job, snapshot);
 
             if (job.process.isAlive()) {
                 output.println(
@@ -350,6 +344,32 @@ public class Main {
             }
         }
 
+        removeCompletedJobs();
+    }
+
+    private static void reapCompletedJobs() {
+        List<Job> snapshot = new ArrayList<>(JOBS);
+
+        for (Job job : snapshot) {
+            if (!job.process.isAlive()) {
+                String marker = getMarker(job, snapshot);
+
+                System.out.println(
+                        "["
+                                + job.id
+                                + "]"
+                                + marker
+                                + "  "
+                                + String.format("%-24s", "Done")
+                                + job.command
+                );
+            }
+        }
+
+        removeCompletedJobs();
+    }
+
+    private static void removeCompletedJobs() {
         Iterator<Job> iterator = JOBS.iterator();
 
         while (iterator.hasNext()) {
@@ -367,7 +387,34 @@ public class Main {
         }
     }
 
+    private static String getMarker(
+            Job job,
+            List<Job> jobs
+    ) {
+        if (jobs.isEmpty()) {
+            return " ";
+        }
+
+        Job newest = jobs.get(jobs.size() - 1);
+
+        if (job.id == newest.id) {
+            return "+";
+        }
+
+        if (jobs.size() >= 2) {
+            Job previous = jobs.get(jobs.size() - 2);
+
+            if (job.id == previous.id) {
+                return "-";
+            }
+        }
+
+        return " ";
+    }
+
     private static String readInput() throws Exception {
+        reapCompletedJobs();
+
         System.out.print("$ ");
         System.out.flush();
 
@@ -764,7 +811,9 @@ public class Main {
                     "sh",
                     "-c",
                     "stty -icanon -echo min 1 time 0"
-            ).inheritIO().start().waitFor();
+            ).inheritIO()
+                    .start()
+                    .waitFor();
         } catch (Exception ignored) {
         }
     }
@@ -775,7 +824,9 @@ public class Main {
                     "sh",
                     "-c",
                     "stty sane"
-            ).inheritIO().start().waitFor();
+            ).inheritIO()
+                    .start()
+                    .waitFor();
         } catch (Exception ignored) {
         }
     }
@@ -839,14 +890,24 @@ public class Main {
                 insideDoubleQuotes = true;
                 argumentStarted = true;
             } else if (ch == '&') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("&");
                 argumentStarted = false;
             } else if (ch == '2'
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("2>>");
                 argumentStarted = false;
                 i += 2;
@@ -854,33 +915,58 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("1>>");
                 argumentStarted = false;
                 i += 2;
             } else if (ch == '2'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("2>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '1'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("1>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add(">>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add(">");
                 argumentStarted = false;
             } else if (Character.isWhitespace(ch)) {
