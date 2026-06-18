@@ -5,7 +5,6 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -256,45 +255,44 @@ public class Main {
                             currentInput
                     );
 
-                    Collections.sort(matches);
+                    matches = new ArrayList<>(new TreeSet<>(matches));
 
                     if (matches.isEmpty()) {
                         System.out.print('\u0007');
                         previousKeyWasTab = false;
                     } else if (matches.size() == 1) {
                         String completion = matches.get(0);
+                        replaceCurrentWord(
+                                input,
+                                currentWord,
+                                completion + " "
+                        );
+                        previousKeyWasTab = false;
+                    } else {
+                        String commonPrefix =
+                                longestCommonPrefix(matches);
 
-                        if (completion.startsWith(currentWord)) {
+                        if (commonPrefix.length()
+                                > currentWord.length()) {
                             String remaining =
-                                    completion.substring(
+                                    commonPrefix.substring(
                                             currentWord.length()
-                                    ) + " ";
+                                    );
 
                             input.append(remaining);
                             System.out.print(remaining);
+                            previousKeyWasTab = false;
+                        } else if (!previousKeyWasTab) {
+                            System.out.print('\u0007');
+                            previousKeyWasTab = true;
                         } else {
-                            for (int i = 0;
-                                 i < currentWord.length();
-                                 i++) {
-                                input.deleteCharAt(
-                                        input.length() - 1
-                                );
-                                System.out.print("\b \b");
-                            }
-
-                            input.append(completion).append(" ");
-                            System.out.print(completion + " ");
+                            System.out.println();
+                            System.out.println(
+                                    String.join("  ", matches)
+                            );
+                            System.out.print("$ " + input);
+                            previousKeyWasTab = false;
                         }
-
-                        previousKeyWasTab = false;
-                    } else if (!previousKeyWasTab) {
-                        System.out.print('\u0007');
-                        previousKeyWasTab = true;
-                    } else {
-                        System.out.println();
-                        System.out.println(String.join("  ", matches));
-                        System.out.print("$ " + input);
-                        previousKeyWasTab = false;
                     }
 
                     System.out.flush();
@@ -373,6 +371,20 @@ public class Main {
             System.out.print(ch);
             System.out.flush();
         }
+    }
+
+    private static void replaceCurrentWord(
+            StringBuilder input,
+            String currentWord,
+            String replacement
+    ) {
+        for (int i = 0; i < currentWord.length(); i++) {
+            input.deleteCharAt(input.length() - 1);
+            System.out.print("\b \b");
+        }
+
+        input.append(replacement);
+        System.out.print(replacement);
     }
 
     private static String getCommandName(String input) {
@@ -668,11 +680,7 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add("2>>");
                 argumentStarted = false;
                 i += 2;
@@ -680,53 +688,33 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add("1>>");
                 argumentStarted = false;
                 i += 2;
             } else if (ch == '2'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add("2>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '1'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add("1>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add(">>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>') {
-                addCurrentPart(
-                        parts,
-                        current,
-                        argumentStarted
-                );
+                addCurrentPart(parts, current, argumentStarted);
                 parts.add(">");
                 argumentStarted = false;
             } else if (Character.isWhitespace(ch)) {
