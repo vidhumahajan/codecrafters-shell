@@ -1,136 +1,71 @@
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
- 
+import java.io.*;
+import java.util.*;
+
 public class Main {
- 
-    private static final Set<String> BUILTINS = new HashSet<>(
-        Arrays.asList("echo", "exit", "type", "pwd", "cd")
-    );
- 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
-        File currentDirectory = new File(System.getProperty("user.dir"));
- 
+        String line;
+
         while (true) {
             System.out.print("$ ");
             System.out.flush();
- 
-            String input = reader.readLine();
- 
-            if (input == null) {
-                break;
-            }
- 
-            input = input.trim();
- 
-            if (input.isEmpty()) {
-                continue;
-            }
- 
-            String[] parts = input.split("\\s+");
-            String command = parts[0];
- 
-            switch (command) {
-                case "pwd":
-                    System.out.println(currentDirectory.getAbsolutePath());
-                    break;
- 
-                case "type":
-                    if (parts.length < 2) {
-                        System.out.println("type: missing argument");
-                    } else {
-                        String target = parts[1];
-                        if (BUILTINS.contains(target)) {
-                            System.out.println(target + " is a shell builtin");
-                        } else {
-                            String path = findInPath(target);
-                            if (path != null) {
-                                System.out.println(target + " is " + path);
-                            } else {
-                                System.out.println(target + ": not found");
-                            }
-                        }
-                    }
-                    break;
- 
-                case "echo":
-                    System.out.println(input.substring(5).trim());
-                    break;
- 
-                case "cd":
-                    if (parts.length < 2 || parts[1].equals("~")) {
-                        currentDirectory = new File(System.getProperty("user.home"));
-                    } else {
-                        File newDir = new File(parts[1]);
-                        if (!newDir.isAbsolute()) {
-                            newDir = new File(currentDirectory, parts[1]);
-                        }
-                        newDir = newDir.getCanonicalFile();
-                        if (newDir.exists() && newDir.isDirectory()) {
-                            currentDirectory = newDir;
-                        } else {
-                            System.out.println("cd: " + parts[1] + ": No such file or directory");
-                        }
-                    }
-                    break;
- 
-                case "exit":
-                    int exitCode = 0;
-                    if (parts.length > 1) {
-                        try {
-                            exitCode = Integer.parseInt(parts[1]);
-                        } catch (NumberFormatException e) {
-                            // default to 0
-                        }
-                    }
-                    System.exit(exitCode);
-                    break;
- 
-                default:
-                    runExternalCommand(parts, currentDirectory);
-                    break;
+            line = reader.readLine();
+            if (line == null) break;
+            line = line.trim();
+            if (line.isEmpty()) continue;
+
+            // Handle pipelines
+            if (line.contains("|")) {
+                handlePipeline(line);
+            } else {
+                handleCommand(line, System.in, System.out);
             }
         }
     }
- 
-    private static String findInPath(String command) {
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv == null) return null;
-        for (String dir : pathEnv.split(":")) {
-            File f = new File(dir, command);
-            if (f.exists() && f.canExecute()) {
-                return f.getAbsolutePath();
+
+    private static void handlePipeline(String line) throws Exception {
+        String[] commands = line.split("\\|");
+        List<Process> processes = new ArrayList<>();
+        InputStream lastOutput = null;
+
+        for (int i = 0; i < commands.length; i++) {
+            String cmd = commands[i].trim();
+            String[] parts = parseArgs(cmd);
+
+            // Handle builtins that appear in pipeline — run in subprocess via shell
+            ProcessBuilder pb = new ProcessBuilder(parts);
+            pb.environment().putAll(System.getenv());
+            pb.redirectErrorStream(false);
+
+            if (i == 0) {
+                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
             }
-        }
-        return null;
-    }
- 
-    private static void runExternalCommand(String[] parts, File workingDir) {
-        try {
-            List<String> commandList = new ArrayList<>();
-            for (String part : parts) {
-                commandList.add(part);
+            if (i == commands.length - 1) {
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
- 
-            ProcessBuilder pb = new ProcessBuilder(commandList);
-            pb.directory(workingDir);
-            pb.inheritIO();
- 
-            Process process = pb.start();
-            process.waitFor();
- 
-        } catch (IOException e) {
-            System.out.println(parts[0] + ": command not found");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+
+            Process p = pb.start();
+
+            if (lastOutput != null) {
+                final InputStream in = lastOutput;
+                final OutputStream out = p.getOutputStream();
+                Thread t = new Thread(() -> {
+                    try {
+                        in.transferTo(out);
+                        out.close();
+                    } catch (IOException ignored) {}
+                });
+                t.start();
+            }
+
+            lastOutput = p.getInputStream();
+            processes.add(p);
         }
-    }
-}
- 
+
+        // Drain last process output to stdout
+        if (lastOutput != null) {
+            lastOutput.transferTo(System.out);
+            System.out.flush();
+        }
+
+        for (Process p : processes) {
