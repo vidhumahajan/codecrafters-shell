@@ -114,7 +114,15 @@ public class Main {
                             }
                         }
                     } else if (command.equals("complete")) {
-                        continue;
+                        if (commandParts.size() >= 3
+                                && commandParts.get(1).equals("-p")) {
+                            String commandName = commandParts.get(2);
+                            output.println(
+                                    "complete: "
+                                            + commandName
+                                            + ": no completion specification"
+                            );
+                        }
                     } else {
                         String executablePath = findExecutable(command);
 
