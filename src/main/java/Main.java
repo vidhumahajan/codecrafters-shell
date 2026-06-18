@@ -19,6 +19,7 @@ public class Main {
             new HashMap<>();
 
     private static final List<Job> JOBS = new ArrayList<>();
+
     private static int nextJobId = 1;
 
     private static class Job {
@@ -63,8 +64,10 @@ public class Main {
 
                 String stdoutFile = null;
                 String stderrFile = null;
+
                 boolean appendStdout = false;
                 boolean appendStderr = false;
+
                 List<String> commandParts = new ArrayList<>();
 
                 for (int i = 0; i < parts.size(); i++) {
@@ -106,13 +109,19 @@ public class Main {
 
                 if (stdoutFile != null) {
                     output = new PrintStream(
-                            new FileOutputStream(stdoutFile, appendStdout)
+                            new FileOutputStream(
+                                    stdoutFile,
+                                    appendStdout
+                            )
                     );
                 }
 
                 if (stderrFile != null) {
                     error = new PrintStream(
-                            new FileOutputStream(stderrFile, appendStderr)
+                            new FileOutputStream(
+                                    stderrFile,
+                                    appendStderr
+                            )
                     );
                 }
 
@@ -128,130 +137,21 @@ public class Main {
                                 )
                         );
                     } else if (command.equals("type")) {
-                        if (commandParts.size() < 2) {
-                            continue;
-                        }
-
-                        String commandName = commandParts.get(1);
-
-                        if (BUILTINS.contains(commandName)) {
-                            output.println(
-                                    commandName + " is a shell builtin"
-                            );
-                        } else {
-                            String path = findExecutable(commandName);
-
-                            if (path != null) {
-                                output.println(commandName + " is " + path);
-                            } else {
-                                error.println(commandName + ": not found");
-                            }
-                        }
+                        handleType(commandParts, output, error);
                     } else if (command.equals("complete")) {
-                        if (commandParts.size() >= 4
-                                && commandParts.get(1).equals("-C")) {
-                            String scriptPath = commandParts.get(2);
-                            String commandName = commandParts.get(3);
-
-                            COMPLETIONS.put(commandName, scriptPath);
-                        } else if (commandParts.size() >= 3
-                                && commandParts.get(1).equals("-p")) {
-                            String commandName = commandParts.get(2);
-                            String scriptPath = COMPLETIONS.get(commandName);
-
-                            if (scriptPath != null) {
-                                output.println(
-                                        "complete -C '"
-                                                + scriptPath
-                                                + "' "
-                                                + commandName
-                                );
-                            } else {
-                                output.println(
-                                        "complete: "
-                                                + commandName
-                                                + ": no completion specification"
-                                );
-                            }
-                        } else if (commandParts.size() >= 3
-                                && commandParts.get(1).equals("-r")) {
-                            COMPLETIONS.remove(commandParts.get(2));
-                        }
+                        handleComplete(commandParts, output);
                     } else if (command.equals("jobs")) {
                         printJobs(output);
                     } else {
-                        String executablePath = findExecutable(command);
-
-                        if (executablePath == null) {
-                            error.println(command + ": command not found");
-                            continue;
-                        }
-
-                        ProcessBuilder processBuilder =
-                                new ProcessBuilder(commandParts);
-
-                        processBuilder.redirectInput(
-                                ProcessBuilder.Redirect.INHERIT
+                        runExternalCommand(
+                                commandParts,
+                                background,
+                                stdoutFile,
+                                stderrFile,
+                                appendStdout,
+                                appendStderr,
+                                error
                         );
-
-                        if (stdoutFile != null) {
-                            File file = new File(stdoutFile);
-
-                            if (appendStdout) {
-                                processBuilder.redirectOutput(
-                                        ProcessBuilder.Redirect.appendTo(file)
-                                );
-                            } else {
-                                processBuilder.redirectOutput(file);
-                            }
-                        } else {
-                            processBuilder.redirectOutput(
-                                    ProcessBuilder.Redirect.INHERIT
-                            );
-                        }
-
-                        if (stderrFile != null) {
-                            File file = new File(stderrFile);
-
-                            if (appendStderr) {
-                                processBuilder.redirectError(
-                                        ProcessBuilder.Redirect.appendTo(file)
-                                );
-                            } else {
-                                processBuilder.redirectError(file);
-                            }
-                        } else {
-                            processBuilder.redirectError(
-                                    ProcessBuilder.Redirect.INHERIT
-                            );
-                        }
-
-                        if (background) {
-                            Process process = processBuilder.start();
-                            String jobCommand =
-                                    String.join(" ", commandParts) + " &";
-
-                            Job job = new Job(
-                                    nextJobId,
-                                    process,
-                                    jobCommand
-                            );
-
-                            JOBS.add(job);
-
-                            System.out.println(
-                                    "[" + nextJobId + "] " + process.pid()
-                            );
-
-                            nextJobId++;
-                        } else {
-                            disableRawMode();
-
-                            Process process = processBuilder.start();
-                            process.waitFor();
-
-                            enableRawMode();
-                        }
                     }
                 } finally {
                     if (stdoutFile != null) {
@@ -268,19 +168,191 @@ public class Main {
         }
     }
 
-    private static void printJobs(PrintStream output) {
-        for (Job job : JOBS) {
-            if (job.process.isAlive()) {
-                String jobNumber = "[" + job.id + "]+";
-                String status = String.format("%-24s", "Running");
+    private static void handleType(
+            List<String> commandParts,
+            PrintStream output,
+            PrintStream error
+    ) {
+        if (commandParts.size() < 2) {
+            return;
+        }
 
+        String commandName = commandParts.get(1);
+
+        if (BUILTINS.contains(commandName)) {
+            output.println(
+                    commandName + " is a shell builtin"
+            );
+
+            return;
+        }
+
+        String path = findExecutable(commandName);
+
+        if (path != null) {
+            output.println(commandName + " is " + path);
+        } else {
+            error.println(commandName + ": not found");
+        }
+    }
+
+    private static void handleComplete(
+            List<String> commandParts,
+            PrintStream output
+    ) {
+        if (commandParts.size() >= 4
+                && commandParts.get(1).equals("-C")) {
+            String scriptPath = commandParts.get(2);
+            String commandName = commandParts.get(3);
+
+            COMPLETIONS.put(commandName, scriptPath);
+
+            return;
+        }
+
+        if (commandParts.size() >= 3
+                && commandParts.get(1).equals("-p")) {
+            String commandName = commandParts.get(2);
+            String scriptPath = COMPLETIONS.get(commandName);
+
+            if (scriptPath != null) {
                 output.println(
-                        jobNumber
-                                + "  "
-                                + status
-                                + job.command
+                        "complete -C '"
+                                + scriptPath
+                                + "' "
+                                + commandName
+                );
+            } else {
+                output.println(
+                        "complete: "
+                                + commandName
+                                + ": no completion specification"
                 );
             }
+
+            return;
+        }
+
+        if (commandParts.size() >= 3
+                && commandParts.get(1).equals("-r")) {
+            COMPLETIONS.remove(commandParts.get(2));
+        }
+    }
+
+    private static void runExternalCommand(
+            List<String> commandParts,
+            boolean background,
+            String stdoutFile,
+            String stderrFile,
+            boolean appendStdout,
+            boolean appendStderr,
+            PrintStream error
+    ) throws Exception {
+        String command = commandParts.get(0);
+        String executablePath = findExecutable(command);
+
+        if (executablePath == null) {
+            error.println(command + ": command not found);
+            return;
+        }
+
+        ProcessBuilder processBuilder =
+                new ProcessBuilder(commandParts);
+
+        processBuilder.redirectInput(
+                ProcessBuilder.Redirect.INHERIT
+        );
+
+        if (stdoutFile != null) {
+            File file = new File(stdoutFile);
+
+            if (appendStdout) {
+                processBuilder.redirectOutput(
+                        ProcessBuilder.Redirect.appendTo(file)
+                );
+            } else {
+                processBuilder.redirectOutput(file);
+            }
+        } else {
+            processBuilder.redirectOutput(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+        }
+
+        if (stderrFile != null) {
+            File file = new File(stderrFile);
+
+            if (appendStderr) {
+                processBuilder.redirectError(
+                        ProcessBuilder.Redirect.appendTo(file)
+                );
+            } else {
+                processBuilder.redirectError(file);
+            }
+        } else {
+            processBuilder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+        }
+
+        if (background) {
+            Process process = processBuilder.start();
+
+            String jobCommand =
+                    String.join(" ", commandParts) + " &";
+
+            Job job = new Job(
+                    nextJobId,
+                    process,
+                    jobCommand
+            );
+
+            JOBS.add(job);
+
+            System.out.println(
+                    "[" + nextJobId + "] " + process.pid()
+            );
+
+            nextJobId++;
+        } else {
+            disableRawMode();
+
+            Process process = processBuilder.start();
+            process.waitFor();
+
+            enableRawMode();
+        }
+    }
+
+    private static void printJobs(PrintStream output) {
+        List<Job> runningJobs = new ArrayList<>();
+
+        for (Job job : JOBS) {
+            if (job.process.isAlive()) {
+                runningJobs.add(job);
+            }
+        }
+
+        for (int i = 0; i < runningJobs.size(); i++) {
+            Job job = runningJobs.get(i);
+
+            String marker = " ";
+
+            if (i == runningJobs.size() - 1) {
+                marker = "+";
+            } else if (i == runningJobs.size() - 2) {
+                marker = "-";
+            }
+
+            output.println(
+                    "["
+                            + job.id
+                            + "]"
+                            + marker
+                            + "  "
+                            + String.format("%-24s", "Running")
+                            + job.command
+            );
         }
     }
 
@@ -311,8 +383,11 @@ public class Main {
 
                 if (currentInput.contains(" ")
                         && COMPLETIONS.containsKey(commandName)) {
-                    String currentWord = getCurrentWord(currentInput);
-                    String previousWord = getPreviousWord(currentInput);
+                    String currentWord =
+                            getCurrentWord(currentInput);
+
+                    String previousWord =
+                            getPreviousWord(currentInput);
 
                     List<String> matches = runCompleter(
                             COMPLETIONS.get(commandName),
@@ -322,7 +397,10 @@ public class Main {
                             currentInput
                     );
 
-                    matches = new ArrayList<>(new TreeSet<>(matches));
+                    matches =
+                            new ArrayList<>(
+                                    new TreeSet<>(matches)
+                            );
 
                     if (matches.isEmpty()) {
                         System.out.print('\u0007');
@@ -354,9 +432,11 @@ public class Main {
                             previousKeyWasTab = true;
                         } else {
                             System.out.println();
+
                             System.out.println(
                                     String.join("  ", matches)
                             );
+
                             System.out.print("$ " + input);
                             previousKeyWasTab = false;
                         }
@@ -366,12 +446,17 @@ public class Main {
                     continue;
                 }
 
-                int lastSpace = currentInput.lastIndexOf(' ');
-                boolean completingCommand = lastSpace == -1;
+                int lastSpace =
+                        currentInput.lastIndexOf(' ');
+
+                boolean completingCommand =
+                        lastSpace == -1;
 
                 String prefix = completingCommand
                         ? currentInput
-                        : currentInput.substring(lastSpace + 1);
+                        : currentInput.substring(
+                                lastSpace + 1
+                        );
 
                 List<String> matches = completingCommand
                         ? findCommandCompletions(prefix)
@@ -379,12 +464,16 @@ public class Main {
 
                 if (matches.size() == 1) {
                     String completion = matches.get(0);
+
                     String suffix =
-                            completion.endsWith("/") ? "" : " ";
+                            completion.endsWith("/")
+                                    ? ""
+                                    : " ";
 
                     String remaining =
-                            completion.substring(prefix.length())
-                                    + suffix;
+                            completion.substring(
+                                    prefix.length()
+                            ) + suffix;
 
                     input.append(remaining);
                     System.out.print(remaining);
@@ -393,9 +482,12 @@ public class Main {
                     String commonPrefix =
                             longestCommonPrefix(matches);
 
-                    if (commonPrefix.length() > prefix.length()) {
+                    if (commonPrefix.length()
+                            > prefix.length()) {
                         String remaining =
-                                commonPrefix.substring(prefix.length());
+                                commonPrefix.substring(
+                                        prefix.length()
+                                );
 
                         input.append(remaining);
                         System.out.print(remaining);
@@ -405,9 +497,11 @@ public class Main {
                         previousKeyWasTab = true;
                     } else {
                         System.out.println();
+
                         System.out.println(
                                 String.join("  ", matches)
                         );
+
                         System.out.print("$ " + input);
                         previousKeyWasTab = false;
                     }
@@ -424,7 +518,10 @@ public class Main {
 
             if (ch == 127 || ch == '\b') {
                 if (input.length() > 0) {
-                    input.deleteCharAt(input.length() - 1);
+                    input.deleteCharAt(
+                            input.length() - 1
+                    );
+
                     System.out.print("\b \b");
                     System.out.flush();
                 }
@@ -443,8 +540,13 @@ public class Main {
             String currentWord,
             String replacement
     ) {
-        for (int i = 0; i < currentWord.length(); i++) {
-            input.deleteCharAt(input.length() - 1);
+        for (int i = 0;
+             i < currentWord.length();
+             i++) {
+            input.deleteCharAt(
+                    input.length() - 1
+            );
+
             System.out.print("\b \b");
         }
 
@@ -454,6 +556,7 @@ public class Main {
 
     private static String getCommandName(String input) {
         String trimmed = input.stripLeading();
+
         int firstSpace = trimmed.indexOf(' ');
 
         if (firstSpace == -1) {
@@ -484,7 +587,8 @@ public class Main {
             return "";
         }
 
-        String[] words = trimmedRight.split("\\s+");
+        String[] words =
+                trimmedRight.split("\\s+");
 
         if (input.endsWith(" ")) {
             return words[words.length - 1];
@@ -517,7 +621,10 @@ public class Main {
         Map<String, String> environment =
                 processBuilder.environment();
 
-        environment.put("COMP_LINE", commandLine);
+        environment.put(
+                "COMP_LINE",
+                commandLine
+        );
 
         environment.put(
                 "COMP_POINT",
@@ -530,9 +637,12 @@ public class Main {
 
         Process process = processBuilder.start();
 
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream())
-        )) {
+        try (BufferedReader reader =
+                     new BufferedReader(
+                             new InputStreamReader(
+                                     process.getInputStream()
+                             )
+                     )) {
             String line;
 
             while ((line = reader.readLine()) != null) {
@@ -543,6 +653,7 @@ public class Main {
         }
 
         process.waitFor();
+
         return matches;
     }
 
@@ -561,7 +672,9 @@ public class Main {
 
         if (pathValue != null) {
             String[] directories =
-                    pathValue.split(File.pathSeparator);
+                    pathValue.split(
+                            File.pathSeparator
+                    );
 
             for (String directory : directories) {
                 File folder = new File(directory);
@@ -592,16 +705,22 @@ public class Main {
         Set<String> matches = new TreeSet<>();
 
         int lastSlash = prefix.lastIndexOf('/');
+
         String directoryPath;
         String filePrefix;
         String displayedPath;
 
         if (lastSlash >= 0) {
             directoryPath =
-                    prefix.substring(0, lastSlash + 1);
+                    prefix.substring(
+                            0,
+                            lastSlash + 1
+                    );
 
             filePrefix =
-                    prefix.substring(lastSlash + 1);
+                    prefix.substring(
+                            lastSlash + 1
+                    );
 
             displayedPath = directoryPath;
         } else {
@@ -621,7 +740,8 @@ public class Main {
             String name = entry.getName();
 
             if (name.startsWith(filePrefix)) {
-                String completion = displayedPath + name;
+                String completion =
+                        displayedPath + name;
 
                 if (entry.isDirectory()) {
                     completion += "/";
@@ -643,7 +763,9 @@ public class Main {
 
         String prefix = values.get(0);
 
-        for (int i = 1; i < values.size(); i++) {
+        for (int i = 1;
+             i < values.size();
+             i++) {
             String value = values.get(i);
 
             while (!value.startsWith(prefix)) {
@@ -683,7 +805,9 @@ public class Main {
         }
     }
 
-    private static List<String> parseInput(String input) {
+    private static List<String> parseInput(
+            String input
+    ) {
         List<String> parts = new ArrayList<>();
         StringBuilder current = new StringBuilder();
 
@@ -691,7 +815,9 @@ public class Main {
         boolean insideDoubleQuotes = false;
         boolean argumentStarted = false;
 
-        for (int i = 0; i < input.length(); i++) {
+        for (int i = 0;
+             i < input.length();
+             i++) {
             char ch = input.charAt(i);
 
             if (insideSingleQuotes) {
@@ -710,9 +836,11 @@ public class Main {
                     insideDoubleQuotes = false;
                 } else if (ch == '\\'
                         && i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
+                    char next =
+                            input.charAt(i + 1);
 
-                    if (next == '"' || next == '\\') {
+                    if (next == '"'
+                            || next == '\\') {
                         current.append(next);
                         i++;
                     } else {
@@ -728,7 +856,10 @@ public class Main {
 
             if (ch == '\\') {
                 if (i + 1 < input.length()) {
-                    current.append(input.charAt(i + 1));
+                    current.append(
+                            input.charAt(i + 1)
+                    );
+
                     i++;
                 } else {
                     current.append('\\');
@@ -742,14 +873,24 @@ public class Main {
                 insideDoubleQuotes = true;
                 argumentStarted = true;
             } else if (ch == '&') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("&");
                 argumentStarted = false;
             } else if (ch == '2'
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("2>>");
                 argumentStarted = false;
                 i += 2;
@@ -757,33 +898,58 @@ public class Main {
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
                     && input.charAt(i + 2) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("1>>");
                 argumentStarted = false;
                 i += 2;
             } else if (ch == '2'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("2>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '1'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add("1>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>'
                     && i + 1 < input.length()
                     && input.charAt(i + 1) == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add(">>");
                 argumentStarted = false;
                 i++;
             } else if (ch == '>') {
-                addCurrentPart(parts, current, argumentStarted);
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
                 parts.add(">");
                 argumentStarted = false;
             } else if (Character.isWhitespace(ch)) {
@@ -819,20 +985,27 @@ public class Main {
     private static String findExecutable(
             String commandName
     ) {
-        String pathVariable = System.getenv("PATH");
+        String pathVariable =
+                System.getenv("PATH");
 
         if (pathVariable == null) {
             return null;
         }
 
         String[] directories =
-                pathVariable.split(File.pathSeparator);
+                pathVariable.split(
+                        File.pathSeparator
+                );
 
         for (String directory : directories) {
             File file =
-                    new File(directory, commandName);
+                    new File(
+                            directory,
+                            commandName
+                    );
 
-            if (file.isFile() && file.canExecute()) {
+            if (file.isFile()
+                    && file.canExecute()) {
                 return file.getAbsolutePath();
             }
         }
