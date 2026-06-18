@@ -134,13 +134,12 @@ public class Main {
             Process firstProcess = processes.get(0);
             Process lastProcess = processes.get(processes.size() - 1);
 
-            Thread inputThread = new Thread(() -> {
-                try {
-                    System.in.transferTo(firstProcess.getOutputStream());
-                    firstProcess.getOutputStream().close();
-                } catch (Exception ignored) {
-                }
-            });
+            // Close stdin of first process immediately - pipeline commands
+            // get their input from the previous command, not from System.in
+            try {
+                firstProcess.getOutputStream().close();
+            } catch (Exception ignored) {
+            }
 
             Thread outputThread = new Thread(() -> {
                 try {
@@ -150,8 +149,6 @@ public class Main {
                 }
             });
 
-            inputThread.setDaemon(true);
-            inputThread.start();
             outputThread.start();
 
             for (Process process : processes) {
@@ -392,8 +389,8 @@ public class Main {
             System.out.println(
                     "cd: "
                             + commandParts.get(
-                                    commandParts.size() - 1
-                            )
+                            commandParts.size() - 1
+                    )
                             + ": No such file or directory"
             );
         }
