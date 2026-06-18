@@ -46,7 +46,8 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length > 0 && args[0].equals("--pipeline-builtin")) {
+        if (args.length > 0
+                && args[0].equals("--pipeline-builtin")) {
             runPipelineBuiltin(args);
             return;
         }
@@ -78,28 +79,12 @@ public class Main {
                     continue;
                 }
 
-                int pipeIndex = parts.indexOf("|");
+                if (parts.contains("|")) {
+                    List<List<String>> pipelineCommands =
+                            splitPipeline(parts);
 
-                if (pipeIndex >= 0) {
-                    List<String> leftCommand =
-                            new ArrayList<>(
-                                    parts.subList(0, pipeIndex)
-                            );
-
-                    List<String> rightCommand =
-                            new ArrayList<>(
-                                    parts.subList(
-                                            pipeIndex + 1,
-                                            parts.size()
-                                    )
-                            );
-
-                    if (!leftCommand.isEmpty()
-                            && !rightCommand.isEmpty()) {
-                        runPipeline(
-                                leftCommand,
-                                rightCommand
-                        );
+                    if (!pipelineCommands.isEmpty()) {
+                        runPipeline(pipelineCommands);
                     }
 
                     continue;
@@ -194,27 +179,25 @@ public class Main {
             return;
         }
 
-        String command = args[1];
-        List<String> commandParts = new ArrayList<>();
+        List<String> commandParts =
+                new ArrayList<>();
 
         for (int i = 1; i < args.length; i++) {
             commandParts.add(args[i]);
         }
 
+        String command = commandParts.get(0);
+
         if (command.equals("echo")) {
-            if (commandParts.size() > 1) {
-                System.out.println(
-                        String.join(
-                                " ",
-                                commandParts.subList(
-                                        1,
-                                        commandParts.size()
-                                )
-                        )
-                );
-            } else {
-                System.out.println();
-            }
+            System.out.println(
+                    String.join(
+                            " ",
+                            commandParts.subList(
+                                    1,
+                                    commandParts.size()
+                            )
+                    )
+            );
         } else if (command.equals("type")) {
             handleType(
                     commandParts,
@@ -226,62 +209,62 @@ public class Main {
         }
     }
 
-    private static RedirectionInfo extractRedirections(
+    private static List<List<String>> splitPipeline(
             List<String> parts
     ) {
-        RedirectionInfo info =
-                new RedirectionInfo();
+        List<List<String>> commands =
+                new ArrayList<>();
 
-        for (int i = 0; i < parts.size(); i++) {
-            String part = parts.get(i);
+        List<String> currentCommand =
+                new ArrayList<>();
 
-            if ((part.equals(">") || part.equals("1>"))
-                    && i + 1 < parts.size()) {
-                info.stdoutFile = parts.get(++i);
-                info.appendStdout = false;
-            } else if ((part.equals(">>") || part.equals("1>>"))
-                    && i + 1 < parts.size()) {
-                info.stdoutFile = parts.get(++i);
-                info.appendStdout = true;
-            } else if (part.equals("2>")
-                    && i + 1 < parts.size()) {
-                info.stderrFile = parts.get(++i);
-                info.appendStderr = false;
-            } else if (part.equals("2>>")
-                    && i + 1 < parts.size()) {
-                info.stderrFile = parts.get(++i);
-                info.appendStderr = true;
+        for (String part : parts) {
+            if (part.equals("|")) {
+                if (currentCommand.isEmpty()) {
+                    return new ArrayList<>();
+                }
+
+                commands.add(currentCommand);
+                currentCommand = new ArrayList<>();
             } else {
-                info.commandParts.add(part);
+                currentCommand.add(part);
             }
         }
 
-        return info;
+        if (currentCommand.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        commands.add(currentCommand);
+        return commands;
     }
 
     private static void runPipeline(
-            List<String> leftCommand,
-            List<String> rightCommand
+            List<List<String>> commands
     ) throws Exception {
-        ProcessBuilder leftBuilder =
-                createPipelineProcess(leftCommand);
+        List<ProcessBuilder> builders =
+                new ArrayList<>();
 
-        ProcessBuilder rightBuilder =
-                createPipelineProcess(rightCommand);
+        for (List<String> commandParts : commands) {
+            ProcessBuilder builder =
+                    createPipelineProcess(commandParts);
 
-        if (leftBuilder == null || rightBuilder == null) {
-            return;
+            if (builder == null) {
+                return;
+            }
+
+            builder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+
+            builders.add(builder);
         }
 
-        leftBuilder.redirectError(
+        builders.get(0).redirectInput(
                 ProcessBuilder.Redirect.INHERIT
         );
 
-        rightBuilder.redirectOutput(
-                ProcessBuilder.Redirect.INHERIT
-        );
-
-        rightBuilder.redirectError(
+        builders.get(builders.size() - 1).redirectOutput(
                 ProcessBuilder.Redirect.INHERIT
         );
 
@@ -289,30 +272,31 @@ public class Main {
 
         try {
             List<Process> processes =
-                    ProcessBuilder.startPipeline(
-                            List.of(
-                                    leftBuilder,
-                                    rightBuilder
-                            )
-                    );
+                    ProcessBuilder.startPipeline(builders);
 
-            Process leftProcess = processes.get(0);
-            Process rightProcess = processes.get(1);
+            Process finalProcess =
+                    processes.get(processes.size() - 1);
 
-            rightProcess.waitFor();
+            finalProcess.waitFor();
 
-            if (leftProcess.isAlive()) {
-                leftProcess.destroy();
+            for (int i = 0;
+                 i < processes.size() - 1;
+                 i++) {
+                Process process = processes.get(i);
 
-                if (!leftProcess.waitFor(
-                        200,
-                        TimeUnit.MILLISECONDS
-                )) {
-                    leftProcess.destroyForcibly();
-                    leftProcess.waitFor();
+                if (process.isAlive()) {
+                    process.destroy();
+
+                    if (!process.waitFor(
+                            200,
+                            TimeUnit.MILLISECONDS
+                    )) {
+                        process.destroyForcibly();
+                        process.waitFor();
+                    }
+                } else {
+                    process.waitFor();
                 }
-            } else {
-                leftProcess.waitFor();
             }
         } finally {
             enableRawMode();
@@ -370,6 +354,41 @@ public class Main {
                 || command.equals("jobs");
     }
 
+    private static RedirectionInfo extractRedirections(
+            List<String> parts
+    ) {
+        RedirectionInfo info =
+                new RedirectionInfo();
+
+        for (int i = 0; i < parts.size(); i++) {
+            String part = parts.get(i);
+
+            if ((part.equals(">")
+                    || part.equals("1>"))
+                    && i + 1 < parts.size()) {
+                info.stdoutFile = parts.get(++i);
+                info.appendStdout = false;
+            } else if ((part.equals(">>")
+                    || part.equals("1>>"))
+                    && i + 1 < parts.size()) {
+                info.stdoutFile = parts.get(++i);
+                info.appendStdout = true;
+            } else if (part.equals("2>")
+                    && i + 1 < parts.size()) {
+                info.stderrFile = parts.get(++i);
+                info.appendStderr = false;
+            } else if (part.equals("2>>")
+                    && i + 1 < parts.size()) {
+                info.stderrFile = parts.get(++i);
+                info.appendStderr = true;
+            } else {
+                info.commandParts.add(part);
+            }
+        }
+
+        return info;
+    }
+
     private static void handleType(
             List<String> commandParts,
             PrintStream output,
@@ -386,11 +405,11 @@ public class Main {
             output.println(
                     commandName + " is a shell builtin"
             );
+
             return;
         }
 
-        String path =
-                findExecutable(commandName);
+        String path = findExecutable(commandName);
 
         if (path != null) {
             output.println(
@@ -470,6 +489,7 @@ public class Main {
             error.println(
                     command + ": command not found"
             );
+
             return;
         }
 
@@ -729,8 +749,7 @@ public class Main {
         boolean previousKeyWasTab = false;
 
         while (true) {
-            int value =
-                    System.in.read();
+            int value = System.in.read();
 
             if (value == -1) {
                 return null;
@@ -1059,6 +1078,7 @@ public class Main {
         }
 
         process.waitFor();
+
         return matches;
     }
 
@@ -1246,8 +1266,7 @@ public class Main {
         for (int i = 0;
              i < input.length();
              i++) {
-            char ch =
-                    input.charAt(i);
+            char ch = input.charAt(i);
 
             if (insideSingleQuotes) {
                 if (ch == '\'') {
