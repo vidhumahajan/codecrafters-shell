@@ -46,8 +46,9 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        BufferedReader reader =
-                new BufferedReader(new InputStreamReader(System.in));
+        BufferedReader reader = new BufferedReader(
+                new InputStreamReader(System.in)
+        );
 
         while (true) {
             removeCompletedJobs();
@@ -138,7 +139,50 @@ public class Main {
         return false;
     }
 
-    private static void executeBackgroundPipeline(List<List<String>> pipeline) {
+    private static void executePipeline(List<List<String>> pipeline) {
+        List<ProcessBuilder> builders = createProcessBuilders(pipeline);
+
+        if (builders == null || builders.isEmpty()) {
+            return;
+        }
+
+        try {
+            List<Process> processes = ProcessBuilder.startPipeline(builders);
+
+            if (processes.isEmpty()) {
+                return;
+            }
+
+            Process firstProcess = processes.get(0);
+            Process lastProcess = processes.get(processes.size() - 1);
+
+            firstProcess.getOutputStream().close();
+
+            Thread outputThread = new Thread(() -> {
+                try {
+                    lastProcess.getInputStream().transferTo(System.out);
+                    System.out.flush();
+                } catch (Exception ignored) {
+                }
+            });
+
+            outputThread.start();
+
+            for (Process process : processes) {
+                process.waitFor();
+            }
+
+            outputThread.join();
+        } catch (Exception e) {
+            System.out.println(
+                    pipeline.get(0).get(0) + ": command not found"
+            );
+        }
+    }
+
+    private static void executeBackgroundPipeline(
+            List<List<String>> pipeline
+    ) {
         List<ProcessBuilder> builders = createProcessBuilders(pipeline);
 
         if (builders == null || builders.isEmpty()) {
@@ -149,22 +193,28 @@ public class Main {
             List<Process> processes;
 
             if (builders.size() == 1) {
-                Process process = builders.get(0).start();
                 processes = new ArrayList<>();
-                processes.add(process);
+                processes.add(builders.get(0).start());
             } else {
                 processes = ProcessBuilder.startPipeline(builders);
             }
 
+            if (processes.isEmpty()) {
+                return;
+            }
+
+            processes.get(0).getOutputStream().close();
+
             int jobNumber = getAvailableJobNumber();
+
             backgroundJobs.put(
                     jobNumber,
                     new BackgroundJob(jobNumber, processes)
             );
 
-            long pid = processes.get(0).pid();
-
-            System.out.println("[" + jobNumber + "] " + pid);
+            System.out.println(
+                    "[" + jobNumber + "] " + processes.get(0).pid()
+            );
             System.out.flush();
 
             Process lastProcess = processes.get(processes.size() - 1);
@@ -199,56 +249,6 @@ public class Main {
         }
     }
 
-    private static void executePipeline(List<List<String>> pipeline) {
-        List<ProcessBuilder> builders = createProcessBuilders(pipeline);
-
-        if (builders == null || builders.isEmpty()) {
-            return;
-        }
-
-        try {
-            List<Process> processes =
-                    ProcessBuilder.startPipeline(builders);
-
-            if (processes.isEmpty()) {
-                return;
-            }
-
-            Process firstProcess = processes.get(0);
-            Process lastProcess = processes.get(processes.size() - 1);
-
-            Thread inputThread = new Thread(() -> {
-                try {
-                    System.in.transferTo(firstProcess.getOutputStream());
-                    firstProcess.getOutputStream().close();
-                } catch (Exception ignored) {
-                }
-            });
-
-            Thread outputThread = new Thread(() -> {
-                try {
-                    lastProcess.getInputStream().transferTo(System.out);
-                    System.out.flush();
-                } catch (Exception ignored) {
-                }
-            });
-
-            inputThread.setDaemon(true);
-            inputThread.start();
-            outputThread.start();
-
-            for (Process process : processes) {
-                process.waitFor();
-            }
-
-            outputThread.join();
-        } catch (Exception e) {
-            System.out.println(
-                    pipeline.get(0).get(0) + ": command not found"
-            );
-        }
-    }
-
     private static List<ProcessBuilder> createProcessBuilders(
             List<List<String>> pipeline
     ) {
@@ -273,6 +273,8 @@ public class Main {
                     new ProcessBuilder(preparedCommand);
 
             builder.directory(currentDirectory.toFile());
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
             builders.add(builder);
         }
 
@@ -292,7 +294,8 @@ public class Main {
                 return List.of(
                         "/bin/sh",
                         "-c",
-                        "printf '%s\\n' " + shellQuote(currentDirectory.toString())
+                        "printf '%s\\n' "
+                                + shellQuote(currentDirectory.toString())
                 );
 
             case "type":
@@ -317,10 +320,9 @@ public class Main {
                     return null;
                 }
 
-                List<String> result =
-                        new ArrayList<>(commandParts);
-
+                List<String> result = new ArrayList<>(commandParts);
                 result.set(0, executablePath);
+
                 return result;
         }
     }
@@ -402,12 +404,17 @@ public class Main {
         removeCompletedJobs();
 
         StringBuilder output = new StringBuilder();
+        List<Integer> numbers = new ArrayList<>(backgroundJobs.keySet());
 
-        for (int i = 1; i <= backgroundJobs.size() + 1; i++) {
-            BackgroundJob job = backgroundJobs.get(i);
+        numbers.sort(Integer::compareTo);
+
+        for (int number : numbers) {
+            BackgroundJob job = backgroundJobs.get(number);
 
             if (job != null && job.isAlive()) {
-                output.append("[").append(i).append("] Running\n");
+                output.append("[")
+                        .append(number)
+                        .append("] Running\n");
             }
         }
 
@@ -565,8 +572,7 @@ public class Main {
             targetPath = currentDirectory.resolve(targetPath);
         }
 
-        targetPath =
-                targetPath.toAbsolutePath().normalize();
+        targetPath = targetPath.toAbsolutePath().normalize();
 
         if (Files.isDirectory(targetPath)) {
             currentDirectory = targetPath;
@@ -621,12 +627,10 @@ public class Main {
             Path executable = Paths.get(command);
 
             if (!executable.isAbsolute()) {
-                executable =
-                        currentDirectory.resolve(executable);
+                executable = currentDirectory.resolve(executable);
             }
 
-            executable =
-                    executable.toAbsolutePath().normalize();
+            executable = executable.toAbsolutePath().normalize();
 
             if (Files.isRegularFile(executable)
                     && Files.isExecutable(executable)) {
@@ -646,8 +650,7 @@ public class Main {
                 pathVariable.split(File.pathSeparator);
 
         for (String directory : directories) {
-            Path executable =
-                    Paths.get(directory, command);
+            Path executable = Paths.get(directory, command);
 
             if (Files.isRegularFile(executable)
                     && Files.isExecutable(executable)) {
@@ -742,8 +745,7 @@ public class Main {
             if (character == '\\' && !insideSingleQuotes) {
                 if (insideDoubleQuotes
                         && i + 1 < input.length()) {
-                    char nextCharacter =
-                            input.charAt(i + 1);
+                    char nextCharacter = input.charAt(i + 1);
 
                     if (nextCharacter == '\\'
                             || nextCharacter == '"'
@@ -779,10 +781,7 @@ public class Main {
                     && !insideSingleQuotes
                     && !insideDoubleQuotes) {
                 if (tokenStarted) {
-                    currentCommand.add(
-                            currentToken.toString()
-                    );
-
+                    currentCommand.add(currentToken.toString());
                     currentToken.setLength(0);
                     tokenStarted = false;
                 }
@@ -799,10 +798,7 @@ public class Main {
                     && !insideSingleQuotes
                     && !insideDoubleQuotes) {
                 if (tokenStarted) {
-                    currentCommand.add(
-                            currentToken.toString()
-                    );
-
+                    currentCommand.add(currentToken.toString());
                     currentToken.setLength(0);
                     tokenStarted = false;
                 }
