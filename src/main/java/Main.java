@@ -3,6 +3,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -250,7 +251,8 @@ public class Main {
                             COMPLETIONS.get(commandName),
                             commandName,
                             currentWord,
-                            previousWord
+                            previousWord,
+                            currentInput
                     );
 
                     if (matches.isEmpty()) {
@@ -409,7 +411,8 @@ public class Main {
             String scriptPath,
             String commandName,
             String currentWord,
-            String previousWord
+            String previousWord,
+            String commandLine
     ) throws Exception {
         List<String> matches = new ArrayList<>();
 
@@ -420,6 +423,19 @@ public class Main {
                         currentWord,
                         previousWord
                 );
+
+        Map<String, String> environment =
+                processBuilder.environment();
+
+        environment.put("COMP_LINE", commandLine);
+        environment.put(
+                "COMP_POINT",
+                String.valueOf(
+                        commandLine.getBytes(
+                                StandardCharsets.UTF_8
+                        ).length
+                )
+        );
 
         Process process = processBuilder.start();
 
