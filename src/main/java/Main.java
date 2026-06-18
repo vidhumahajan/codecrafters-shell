@@ -1,5 +1,4 @@
 import java.util.Scanner;
-import java.io.File;
 
 public class Main {
     public static void main(String[] args) {
@@ -21,14 +20,19 @@ public class Main {
             String command = parts[0];
 
             if (command.equals("exit")) {
-                if (parts.length > 1 && parts[1].equals("0")) {
-                    System.exit(0);
-                } else {
-                    System.exit(0);
-                }
+                System.exit(0);
             } else if (command.equals("pwd")) {
                 String currentDirectory = System.getProperty("user.dir");
                 System.out.println(currentDirectory);
+            } else if (command.equals("type")) {
+                if (parts.length > 1) {
+                    String targetCmd = parts[1];
+                    if (targetCmd.equals("exit") || targetCmd.equals("pwd") || targetCmd.equals("type")) {
+                        System.out.println(targetCmd + " is a shell builtin");
+                    } else {
+                        System.out.println(targetCmd + ": not found");
+                    }
+                }
             } else {
                 System.out.println(command + ": command not found");
             }
@@ -36,4 +40,3 @@ public class Main {
         
         scanner.close();
     }
-}
