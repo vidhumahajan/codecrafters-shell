@@ -140,6 +140,9 @@ public class Main {
                 handleJobs();
                 break;
 
+            case "declare":
+                break;
+
             default:
                 executeExternalCommand(commandParts);
                 break;
@@ -191,15 +194,10 @@ public class Main {
                 filePath = currentDirectory.resolve(filePath);
             }
 
-            List<String> lines = Files.readAllLines(
-                    filePath.toAbsolutePath().normalize()
-            );
+            List<String> lines =
+                    Files.readAllLines(filePath.toAbsolutePath().normalize());
 
-            for (String line : lines) {
-                if (!line.trim().isEmpty()) {
-                    history.add(line);
-                }
-            }
+            history.addAll(lines);
         } catch (Exception exception) {
             System.out.println(
                     "history: " + fileName + ": No such file or directory"
@@ -220,11 +218,7 @@ public class Main {
             }
         }
 
-        if (count < 0) {
-            count = 0;
-        }
-
-        return count;
+        return Math.max(0, count);
     }
 
     private static void executePipeline(
@@ -269,10 +263,8 @@ public class Main {
 
             outputThread.join();
         } catch (Exception exception) {
-            String message = exception.getMessage();
-
-            if (message != null && !message.isEmpty()) {
-                System.out.println(message);
+            if (exception.getMessage() != null) {
+                System.out.println(exception.getMessage());
             }
         }
     }
@@ -295,8 +287,7 @@ public class Main {
                 processes = new ArrayList<>();
                 processes.add(builders.get(0).start());
             } else {
-                processes =
-                        ProcessBuilder.startPipeline(builders);
+                processes = ProcessBuilder.startPipeline(builders);
             }
 
             if (processes.isEmpty()) {
@@ -336,10 +327,8 @@ public class Main {
             outputThread.setDaemon(true);
             outputThread.start();
         } catch (Exception exception) {
-            String message = exception.getMessage();
-
-            if (message != null && !message.isEmpty()) {
-                System.out.println(message);
+            if (exception.getMessage() != null) {
+                System.out.println(exception.getMessage());
             }
         }
     }
@@ -369,9 +358,7 @@ public class Main {
                     new ProcessBuilder(preparedCommand);
 
             builder.directory(currentDirectory.toFile());
-            builder.redirectError(
-                    ProcessBuilder.Redirect.INHERIT
-            );
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
 
             builders.add(builder);
         }
@@ -405,6 +392,13 @@ public class Main {
             case "jobs":
                 return prepareJobsCommand();
 
+            case "declare":
+                return List.of(
+                        "/bin/sh",
+                        "-c",
+                        "true"
+                );
+
             case "exit":
                 return List.of(
                         "/bin/sh",
@@ -420,8 +414,7 @@ public class Main {
                 );
 
             default:
-                String executablePath =
-                        findExecutable(command);
+                String executablePath = findExecutable(command);
 
                 if (executablePath == null) {
                     return null;
@@ -472,8 +465,7 @@ public class Main {
         if (isBuiltin(target)) {
             output = target + " is a shell builtin";
         } else {
-            String executablePath =
-                    findExecutable(target);
+            String executablePath = findExecutable(target);
 
             if (executablePath != null) {
                 output = target + " is " + executablePath;
@@ -531,8 +523,7 @@ public class Main {
 
         for (int i = 0; i < activeJobs.size(); i++) {
             int number = activeJobs.get(i);
-            BackgroundJob job =
-                    backgroundJobs.get(number);
+            BackgroundJob job = backgroundJobs.get(number);
 
             output.append("[")
                     .append(number)
@@ -556,8 +547,7 @@ public class Main {
             List<String> commandParts
     ) {
         String command = commandParts.get(0);
-        String executablePath =
-                findExecutable(command);
+        String executablePath = findExecutable(command);
 
         if (executablePath == null) {
             System.out.println(
@@ -593,8 +583,7 @@ public class Main {
 
         for (int i = 0; i < activeJobs.size(); i++) {
             int number = activeJobs.get(i);
-            BackgroundJob job =
-                    backgroundJobs.get(number);
+            BackgroundJob job = backgroundJobs.get(number);
 
             System.out.println(
                     "[" + number + "]"
@@ -644,8 +633,7 @@ public class Main {
         allJobs.sort(Integer::compareTo);
 
         for (int number : allJobs) {
-            BackgroundJob job =
-                    backgroundJobs.get(number);
+            BackgroundJob job = backgroundJobs.get(number);
 
             if (job != null && !job.isAlive()) {
                 System.out.println(
@@ -686,8 +674,7 @@ public class Main {
             directory = System.getenv("HOME");
 
             if (directory == null) {
-                directory =
-                        System.getProperty("user.home");
+                directory = System.getProperty("user.home");
             }
         } else {
             directory = commandParts.get(1);
@@ -697,8 +684,7 @@ public class Main {
             String home = System.getenv("HOME");
 
             if (home == null) {
-                home =
-                        System.getProperty("user.home");
+                home = System.getProperty("user.home");
             }
 
             directory = home;
@@ -706,19 +692,16 @@ public class Main {
             String home = System.getenv("HOME");
 
             if (home == null) {
-                home =
-                        System.getProperty("user.home");
+                home = System.getProperty("user.home");
             }
 
-            directory =
-                    home + directory.substring(1);
+            directory = home + directory.substring(1);
         }
 
         Path targetPath = Paths.get(directory);
 
         if (!targetPath.isAbsolute()) {
-            targetPath =
-                    currentDirectory.resolve(targetPath);
+            targetPath = currentDirectory.resolve(targetPath);
         }
 
         targetPath =
@@ -751,8 +734,7 @@ public class Main {
             return;
         }
 
-        String executablePath =
-                findExecutable(target);
+        String executablePath = findExecutable(target);
 
         if (executablePath != null) {
             System.out.println(
@@ -772,7 +754,8 @@ public class Main {
                 || command.equals("pwd")
                 || command.equals("cd")
                 || command.equals("history")
-                || command.equals("jobs");
+                || command.equals("jobs")
+                || command.equals("declare");
     }
 
     private static String findExecutable(
@@ -877,12 +860,10 @@ public class Main {
 
             if (character == '\''
                     && !insideDoubleQuotes) {
-                insideSingleQuotes =
-                        !insideSingleQuotes;
+                insideSingleQuotes = !insideSingleQuotes;
             } else if (character == '"'
                     && !insideSingleQuotes) {
-                insideDoubleQuotes =
-                        !insideDoubleQuotes;
+                insideDoubleQuotes = !insideDoubleQuotes;
             }
         }
 
@@ -943,18 +924,14 @@ public class Main {
 
             if (character == '\''
                     && !insideDoubleQuotes) {
-                insideSingleQuotes =
-                        !insideSingleQuotes;
-
+                insideSingleQuotes = !insideSingleQuotes;
                 tokenStarted = true;
                 continue;
             }
 
             if (character == '"'
                     && !insideSingleQuotes) {
-                insideDoubleQuotes =
-                        !insideDoubleQuotes;
-
+                insideDoubleQuotes = !insideDoubleQuotes;
                 tokenStarted = true;
                 continue;
             }
@@ -973,8 +950,7 @@ public class Main {
 
                 if (!currentCommand.isEmpty()) {
                     pipeline.add(currentCommand);
-                    currentCommand =
-                            new ArrayList<>();
+                    currentCommand = new ArrayList<>();
                 }
 
                 continue;
