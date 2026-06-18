@@ -1,9 +1,7 @@
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -37,7 +35,9 @@ public class Main {
     }
 
     private static class RedirectionInfo {
-        private final List<String> commandParts = new ArrayList<>();
+        private final List<String> commandParts =
+                new ArrayList<>();
+
         private String stdoutFile;
         private String stderrFile;
         private boolean appendStdout;
@@ -190,13 +190,11 @@ public class Main {
         for (int i = 0; i < parts.size(); i++) {
             String part = parts.get(i);
 
-            if ((part.equals(">")
-                    || part.equals("1>"))
+            if ((part.equals(">") || part.equals("1>"))
                     && i + 1 < parts.size()) {
                 info.stdoutFile = parts.get(++i);
                 info.appendStdout = false;
-            } else if ((part.equals(">>")
-                    || part.equals("1>>"))
+            } else if ((part.equals(">>") || part.equals("1>>"))
                     && i + 1 < parts.size()) {
                 info.stdoutFile = parts.get(++i);
                 info.appendStdout = true;
@@ -220,13 +218,7 @@ public class Main {
             List<String> leftCommand,
             List<String> rightCommand
     ) throws Exception {
-        String leftExecutable =
-                findExecutable(leftCommand.get(0));
-
-        String rightExecutable =
-                findExecutable(rightCommand.get(0));
-
-        if (leftExecutable == null) {
+        if (findExecutable(leftCommand.get(0)) == null) {
             System.err.println(
                     leftCommand.get(0)
                             + ": command not found"
@@ -234,7 +226,7 @@ public class Main {
             return;
         }
 
-        if (rightExecutable == null) {
+        if (findExecutable(rightCommand.get(0)) == null) {
             System.err.println(
                     rightCommand.get(0)
                             + ": command not found"
@@ -267,38 +259,33 @@ public class Main {
                     ProcessBuilder.Redirect.INHERIT
             );
 
-            Process leftProcess =
-                    leftBuilder.start();
+            List<ProcessBuilder> builders =
+                    List.of(
+                            leftBuilder,
+                            rightBuilder
+                    );
 
-            Process rightProcess =
-                    rightBuilder.start();
+            List<Process> processes =
+                    ProcessBuilder.startPipeline(builders);
 
-            Thread transferThread = new Thread(() -> {
-                try (
-                        InputStream input =
-                                leftProcess.getInputStream();
-
-                        OutputStream output =
-                                rightProcess.getOutputStream()
-                ) {
-                    input.transferTo(output);
-                } catch (Exception ignored) {
-                }
-            });
-
-            transferThread.start();
+            Process leftProcess = processes.get(0);
+            Process rightProcess = processes.get(1);
 
             rightProcess.waitFor();
 
             if (leftProcess.isAlive()) {
                 leftProcess.destroy();
 
-                if (leftProcess.isAlive()) {
+                if (!leftProcess.waitFor(
+                        200,
+                        java.util.concurrent.TimeUnit.MILLISECONDS
+                )) {
                     leftProcess.destroyForcibly();
+                    leftProcess.waitFor();
                 }
+            } else {
+                leftProcess.waitFor();
             }
-
-            transferThread.join();
         } finally {
             enableRawMode();
         }
@@ -318,8 +305,7 @@ public class Main {
 
         if (BUILTINS.contains(commandName)) {
             output.println(
-                    commandName
-                            + " is a shell builtin"
+                    commandName + " is a shell builtin"
             );
             return;
         }
@@ -401,10 +387,7 @@ public class Main {
         String command =
                 commandParts.get(0);
 
-        String executablePath =
-                findExecutable(command);
-
-        if (executablePath == null) {
+        if (findExecutable(command) == null) {
             error.println(
                     command + ": command not found"
             );
@@ -424,9 +407,7 @@ public class Main {
 
             if (info.appendStdout) {
                 processBuilder.redirectOutput(
-                        ProcessBuilder.Redirect.appendTo(
-                                file
-                        )
+                        ProcessBuilder.Redirect.appendTo(file)
                 );
             } else {
                 processBuilder.redirectOutput(file);
@@ -443,9 +424,7 @@ public class Main {
 
             if (info.appendStderr) {
                 processBuilder.redirectError(
-                        ProcessBuilder.Redirect.appendTo(
-                                file
-                        )
+                        ProcessBuilder.Redirect.appendTo(file)
                 );
             } else {
                 processBuilder.redirectError(file);
@@ -622,11 +601,8 @@ public class Main {
             if (!job.process.isAlive()) {
                 try {
                     job.process.waitFor();
-                } catch (
-                        InterruptedException exception
-                ) {
-                    Thread.currentThread()
-                            .interrupt();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
                 }
 
                 iterator.remove();
@@ -638,10 +614,6 @@ public class Main {
             Job job,
             List<Job> jobs
     ) {
-        if (jobs.isEmpty()) {
-            return " ";
-        }
-
         int highest = -1;
         int secondHighest = -1;
 
@@ -697,29 +669,21 @@ public class Main {
                         input.toString();
 
                 String commandName =
-                        getCommandName(
-                                currentInput
-                        );
+                        getCommandName(currentInput);
 
                 if (currentInput.contains(" ")
                         && COMPLETIONS.containsKey(
                                 commandName
                         )) {
                     String currentWord =
-                            getCurrentWord(
-                                    currentInput
-                            );
+                            getCurrentWord(currentInput);
 
                     String previousWord =
-                            getPreviousWord(
-                                    currentInput
-                            );
+                            getPreviousWord(currentInput);
 
                     List<String> matches =
                             runCompleter(
-                                    COMPLETIONS.get(
-                                            commandName
-                                    ),
+                                    COMPLETIONS.get(commandName),
                                     commandName,
                                     currentWord,
                                     previousWord,
@@ -744,9 +708,7 @@ public class Main {
                         previousKeyWasTab = false;
                     } else {
                         String commonPrefix =
-                                longestCommonPrefix(
-                                        matches
-                                );
+                                longestCommonPrefix(matches);
 
                         if (commonPrefix.length()
                                 > currentWord.length()) {
@@ -798,12 +760,8 @@ public class Main {
 
                 List<String> matches =
                         completingCommand
-                                ? findCommandCompletions(
-                                        prefix
-                                )
-                                : findFilenameCompletions(
-                                        prefix
-                                );
+                                ? findCommandCompletions(prefix)
+                                : findFilenameCompletions(prefix);
 
                 if (matches.size() == 1) {
                     String completion =
@@ -824,9 +782,7 @@ public class Main {
                     previousKeyWasTab = false;
                 } else if (matches.size() > 1) {
                     String commonPrefix =
-                            longestCommonPrefix(
-                                    matches
-                            );
+                            longestCommonPrefix(matches);
 
                     if (commonPrefix.length()
                             > prefix.length()) {
@@ -958,18 +914,14 @@ public class Main {
                 trimmedRight.split("\\s+");
 
         if (input.endsWith(" ")) {
-            return words[
-                    words.length - 1
-                    ];
+            return words[words.length - 1];
         }
 
         if (words.length < 2) {
             return "";
         }
 
-        return words[
-                words.length - 2
-                ];
+        return words[words.length - 2];
     }
 
     private static List<String> runCompleter(
@@ -1020,8 +972,7 @@ public class Main {
         ) {
             String line;
 
-            while ((line =
-                    reader.readLine()) != null) {
+            while ((line = reader.readLine()) != null) {
                 if (!line.isEmpty()) {
                     matches.add(line);
                 }
@@ -1029,12 +980,10 @@ public class Main {
         }
 
         process.waitFor();
-
         return matches;
     }
 
-    private static List<String>
-    findCommandCompletions(
+    private static List<String> findCommandCompletions(
             String prefix
     ) {
         Set<String> matches =
@@ -1055,8 +1004,7 @@ public class Main {
                             File.pathSeparator
                     );
 
-            for (String directory :
-                    directories) {
+            for (String directory : directories) {
                 File folder =
                         new File(directory);
 
@@ -1073,9 +1021,7 @@ public class Main {
 
                     if (file.isFile()
                             && file.canExecute()
-                            && fileName.startsWith(
-                                    prefix
-                            )) {
+                            && fileName.startsWith(prefix)) {
                         matches.add(fileName);
                     }
                 }
@@ -1085,8 +1031,7 @@ public class Main {
         return new ArrayList<>(matches);
     }
 
-    private static List<String>
-    findFilenameCompletions(
+    private static List<String> findFilenameCompletions(
             String prefix
     ) {
         Set<String> matches =
@@ -1155,7 +1100,8 @@ public class Main {
             return "";
         }
 
-        String prefix = values.get(0);
+        String prefix =
+                values.get(0);
 
         for (int i = 1;
              i < values.size();
@@ -1164,10 +1110,11 @@ public class Main {
                     values.get(i);
 
             while (!value.startsWith(prefix)) {
-                prefix = prefix.substring(
-                        0,
-                        prefix.length() - 1
-                );
+                prefix =
+                        prefix.substring(
+                                0,
+                                prefix.length() - 1
+                        );
 
                 if (prefix.isEmpty()) {
                     return "";
@@ -1238,8 +1185,7 @@ public class Main {
                 if (ch == '"') {
                     insideDoubleQuotes = false;
                 } else if (ch == '\\'
-                        && i + 1
-                        < input.length()) {
+                        && i + 1 < input.length()) {
                     char next =
                             input.charAt(i + 1);
 
@@ -1365,9 +1311,7 @@ public class Main {
 
                 parts.add(">");
                 argumentStarted = false;
-            } else if (
-                    Character.isWhitespace(ch)
-            ) {
+            } else if (Character.isWhitespace(ch)) {
                 if (argumentStarted) {
                     parts.add(
                             current.toString()
@@ -1420,8 +1364,7 @@ public class Main {
                         File.pathSeparator
                 );
 
-        for (String directory :
-                directories) {
+        for (String directory : directories) {
             File file =
                     new File(
                             directory,
