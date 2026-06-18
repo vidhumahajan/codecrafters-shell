@@ -18,6 +18,8 @@ public class Main {
     private static final Map<String, String> COMPLETIONS =
             new HashMap<>();
 
+    private static int nextJobId = 1;
+
     public static void main(String[] args) throws Exception {
         enableRawMode();
 
@@ -30,6 +32,17 @@ public class Main {
                 }
 
                 List<String> parts = parseInput(input);
+
+                if (parts.isEmpty()) {
+                    continue;
+                }
+
+                boolean background = false;
+
+                if (parts.get(parts.size() - 1).equals("&")) {
+                    background = true;
+                    parts.remove(parts.size() - 1);
+                }
 
                 if (parts.isEmpty()) {
                     continue;
@@ -161,8 +174,6 @@ public class Main {
                             continue;
                         }
 
-                        disableRawMode();
-
                         ProcessBuilder processBuilder =
                                 new ProcessBuilder(commandParts);
 
@@ -202,10 +213,20 @@ public class Main {
                             );
                         }
 
-                        Process process = processBuilder.start();
-                        process.waitFor();
+                        if (background) {
+                            Process process = processBuilder.start();
+                            System.out.println(
+                                    "[" + nextJobId + "] " + process.pid()
+                            );
+                            nextJobId++;
+                        } else {
+                            disableRawMode();
 
-                        enableRawMode();
+                            Process process = processBuilder.start();
+                            process.waitFor();
+
+                            enableRawMode();
+                        }
                     }
                 } finally {
                     if (stdoutFile != null) {
@@ -266,14 +287,11 @@ public class Main {
                         System.out.print('\u0007');
                         previousKeyWasTab = false;
                     } else if (matches.size() == 1) {
-                        String completion = matches.get(0);
-
                         replaceCurrentWord(
                                 input,
                                 currentWord,
-                                completion + " "
+                                matches.get(0) + " "
                         );
-
                         previousKeyWasTab = false;
                     } else {
                         String commonPrefix =
@@ -680,6 +698,10 @@ public class Main {
             } else if (ch == '"') {
                 insideDoubleQuotes = true;
                 argumentStarted = true;
+            } else if (ch == '&') {
+                addCurrentPart(parts, current, argumentStarted);
+                parts.add("&");
+                argumentStarted = false;
             } else if (ch == '2'
                     && i + 2 < input.length()
                     && input.charAt(i + 1) == '>'
