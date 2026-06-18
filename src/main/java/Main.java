@@ -147,6 +147,10 @@ public class Main {
                                                 + ": no completion specification"
                                 );
                             }
+                        } else if (commandParts.size() >= 3
+                                && commandParts.get(1).equals("-r")) {
+                            String commandName = commandParts.get(2);
+                            COMPLETIONS.remove(commandName);
                         }
                     } else {
                         String executablePath = findExecutable(command);
@@ -262,11 +266,13 @@ public class Main {
                         previousKeyWasTab = false;
                     } else if (matches.size() == 1) {
                         String completion = matches.get(0);
+
                         replaceCurrentWord(
                                 input,
                                 currentWord,
                                 completion + " "
                         );
+
                         previousKeyWasTab = false;
                     } else {
                         String commonPrefix =
@@ -328,9 +334,7 @@ public class Main {
 
                     if (commonPrefix.length() > prefix.length()) {
                         String remaining =
-                                commonPrefix.substring(
-                                        prefix.length()
-                                );
+                                commonPrefix.substring(prefix.length());
 
                         input.append(remaining);
                         System.out.print(remaining);
@@ -555,8 +559,7 @@ public class Main {
             String name = entry.getName();
 
             if (name.startsWith(filePrefix)) {
-                String completion =
-                        displayedPath + name;
+                String completion = displayedPath + name;
 
                 if (entry.isDirectory()) {
                     completion += "/";
