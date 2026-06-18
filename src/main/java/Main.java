@@ -12,8 +12,11 @@ import java.util.Map;
 public class Main {
     private static final List<String> history = new ArrayList<>();
     private static final Map<Integer, BackgroundJob> backgroundJobs = new HashMap<>();
+
     private static Path currentDirectory =
-            Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
+            Paths.get(System.getProperty("user.dir"))
+                    .toAbsolutePath()
+                    .normalize();
 
     private static class ParsedInput {
         private final List<List<String>> pipeline;
@@ -157,6 +160,71 @@ public class Main {
                         commandParts.subList(1, commandParts.size())
                 )
         );
+    }
+
+    private static void handleHistory(
+            List<String> commandParts
+    ) {
+        if (commandParts.size() >= 3
+                && commandParts.get(1).equals("-r")) {
+            readHistoryFromFile(commandParts.get(2));
+            return;
+        }
+
+        int count = getHistoryCount(commandParts);
+        int startIndex = Math.max(0, history.size() - count);
+
+        for (int i = startIndex; i < history.size(); i++) {
+            System.out.printf(
+                    "%5d  %s%n",
+                    i + 1,
+                    history.get(i)
+            );
+        }
+    }
+
+    private static void readHistoryFromFile(String fileName) {
+        try {
+            Path filePath = Paths.get(fileName);
+
+            if (!filePath.isAbsolute()) {
+                filePath = currentDirectory.resolve(filePath);
+            }
+
+            List<String> lines = Files.readAllLines(
+                    filePath.toAbsolutePath().normalize()
+            );
+
+            for (String line : lines) {
+                if (!line.trim().isEmpty()) {
+                    history.add(line);
+                }
+            }
+        } catch (Exception exception) {
+            System.out.println(
+                    "history: " + fileName + ": No such file or directory"
+            );
+        }
+    }
+
+    private static int getHistoryCount(
+            List<String> commandParts
+    ) {
+        int count = history.size();
+
+        if (commandParts.size() > 1) {
+            try {
+                count = Integer.parseInt(commandParts.get(1));
+            } catch (NumberFormatException ignored) {
+                count = history.size();
+            }
+        }
+
+        if (count < 0) {
+            count = 0;
+        }
+
+        return count;
     }
 
     private static void executePipeline(
@@ -408,8 +476,7 @@ public class Main {
                     findExecutable(target);
 
             if (executablePath != null) {
-                output =
-                        target + " is " + executablePath;
+                output = target + " is " + executablePath;
             } else {
                 output = target + ": not found";
             }
@@ -425,10 +492,19 @@ public class Main {
     private static List<String> prepareHistoryCommand(
             List<String> commandParts
     ) {
-        int count = getHistoryCount(commandParts);
-        int startIndex =
-                Math.max(0, history.size() - count);
+        if (commandParts.size() >= 3
+                && commandParts.get(1).equals("-r")) {
+            readHistoryFromFile(commandParts.get(2));
 
+            return List.of(
+                    "/bin/sh",
+                    "-c",
+                    "true"
+            );
+        }
+
+        int count = getHistoryCount(commandParts);
+        int startIndex = Math.max(0, history.size() - count);
         StringBuilder output = new StringBuilder();
 
         for (int i = startIndex; i < history.size(); i++) {
@@ -510,43 +586,6 @@ public class Main {
                     command + ": command not found"
             );
         }
-    }
-
-    private static void handleHistory(
-            List<String> commandParts
-    ) {
-        int count = getHistoryCount(commandParts);
-        int startIndex =
-                Math.max(0, history.size() - count);
-
-        for (int i = startIndex; i < history.size(); i++) {
-            System.out.printf(
-                    "%5d  %s%n",
-                    i + 1,
-                    history.get(i)
-            );
-        }
-    }
-
-    private static int getHistoryCount(
-            List<String> commandParts
-    ) {
-        int count = history.size();
-
-        if (commandParts.size() > 1) {
-            try {
-                count =
-                        Integer.parseInt(commandParts.get(1));
-            } catch (NumberFormatException ignored) {
-                count = history.size();
-            }
-        }
-
-        if (count < 0) {
-            count = 0;
-        }
-
-        return count;
     }
 
     private static void handleJobs() {
