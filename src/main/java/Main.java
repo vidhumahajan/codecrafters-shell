@@ -162,8 +162,7 @@ public class Main {
                             }
                         } else if (commandParts.size() >= 3
                                 && commandParts.get(1).equals("-r")) {
-                            String commandName = commandParts.get(2);
-                            COMPLETIONS.remove(commandName);
+                            COMPLETIONS.remove(commandParts.get(2));
                         }
                     } else if (command.equals("jobs")) {
                     } else {
@@ -215,9 +214,11 @@ public class Main {
 
                         if (background) {
                             Process process = processBuilder.start();
+
                             System.out.println(
                                     "[" + nextJobId + "] " + process.pid()
                             );
+
                             nextJobId++;
                         } else {
                             disableRawMode();
@@ -292,6 +293,7 @@ public class Main {
                                 currentWord,
                                 matches.get(0) + " "
                         );
+
                         previousKeyWasTab = false;
                     } else {
                         String commonPrefix =
@@ -476,6 +478,7 @@ public class Main {
                 processBuilder.environment();
 
         environment.put("COMP_LINE", commandLine);
+
         environment.put(
                 "COMP_POINT",
                 String.valueOf(
@@ -488,9 +491,7 @@ public class Main {
         Process process = processBuilder.start();
 
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        process.getInputStream()
-                )
+                new InputStreamReader(process.getInputStream())
         )) {
             String line;
 
@@ -558,8 +559,10 @@ public class Main {
         if (lastSlash >= 0) {
             directoryPath =
                     prefix.substring(0, lastSlash + 1);
+
             filePrefix =
                     prefix.substring(lastSlash + 1);
+
             displayedPath = directoryPath;
         } else {
             directoryPath = ".";
