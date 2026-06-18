@@ -13,7 +13,7 @@ import java.util.TreeSet;
 
 public class Main {
     private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type", "complete");
+            Set.of("echo", "exit", "type", "complete", "jobs");
 
     private static final Map<String, String> COMPLETIONS =
             new HashMap<>();
@@ -152,6 +152,7 @@ public class Main {
                             String commandName = commandParts.get(2);
                             COMPLETIONS.remove(commandName);
                         }
+                    } else if (command.equals("jobs")) {
                     } else {
                         String executablePath = findExecutable(command);
 
