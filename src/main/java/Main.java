@@ -2,13 +2,18 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
 public class Main {
     private static final Set<String> BUILTINS =
             Set.of("echo", "exit", "type", "complete");
+
+    private static final Map<String, String> COMPLETIONS =
+            new HashMap<>();
 
     public static void main(String[] args) throws Exception {
         enableRawMode();
@@ -114,14 +119,31 @@ public class Main {
                             }
                         }
                     } else if (command.equals("complete")) {
-                        if (commandParts.size() >= 3
+                        if (commandParts.size() >= 4
+                                && commandParts.get(1).equals("-C")) {
+                            String scriptPath = commandParts.get(2);
+                            String commandName = commandParts.get(3);
+
+                            COMPLETIONS.put(commandName, scriptPath);
+                        } else if (commandParts.size() >= 3
                                 && commandParts.get(1).equals("-p")) {
                             String commandName = commandParts.get(2);
-                            output.println(
-                                    "complete: "
-                                            + commandName
-                                            + ": no completion specification"
-                            );
+                            String scriptPath = COMPLETIONS.get(commandName);
+
+                            if (scriptPath != null) {
+                                output.println(
+                                        "complete -C '"
+                                                + scriptPath
+                                                + "' "
+                                                + commandName
+                                );
+                            } else {
+                                output.println(
+                                        "complete: "
+                                                + commandName
+                                                + ": no completion specification"
+                                );
+                            }
                         }
                     } else {
                         String executablePath = findExecutable(command);
