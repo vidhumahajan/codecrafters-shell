@@ -9,10 +9,12 @@ import java.util.List;
 
 public class Main {
     private static final List<String> history = new ArrayList<>();
-    private static Path currentDirectory = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    private static Path currentDirectory =
+            Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
+        BufferedReader reader =
+                new BufferedReader(new InputStreamReader(System.in));
 
         while (true) {
             System.out.print("$ ");
@@ -37,9 +39,7 @@ public class Main {
             }
 
             if (pipeline.size() == 1) {
-                boolean shouldExit = executeSingleCommand(pipeline.get(0));
-
-                if (shouldExit) {
+                if (executeSingleCommand(pipeline.get(0))) {
                     break;
                 }
             } else {
@@ -61,7 +61,15 @@ public class Main {
 
             case "echo":
                 if (commandParts.size() > 1) {
-                    System.out.println(String.join(" ", commandParts.subList(1, commandParts.size())));
+                    System.out.println(
+                            String.join(
+                                    " ",
+                                    commandParts.subList(
+                                            1,
+                                            commandParts.size()
+                                    )
+                            )
+                    );
                 } else {
                     System.out.println();
                 }
@@ -92,94 +100,181 @@ public class Main {
     }
 
     private static void executePipeline(List<List<String>> pipeline) {
-        List<ProcessBuilder> processBuilders = new ArrayList<>();
+        List<ProcessBuilder> builders = new ArrayList<>();
 
         for (List<String> commandParts : pipeline) {
             if (commandParts.isEmpty()) {
                 return;
             }
 
-            List<String> processCommand = preparePipelineCommand(commandParts);
+            List<String> preparedCommand = preparePipelineCommand(commandParts);
 
-            if (processCommand == null) {
-                System.out.println(commandParts.get(0) + ": command not found");
+            if (preparedCommand == null) {
+                System.out.println(
+                        commandParts.get(0) + ": command not found"
+                );
                 return;
             }
 
-            ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
-            processBuilder.directory(currentDirectory.toFile());
-            processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-            processBuilders.add(processBuilder);
+            ProcessBuilder builder = new ProcessBuilder(preparedCommand);
+            builder.directory(currentDirectory.toFile());
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+            builders.add(builder);
         }
 
         try {
-            List<Process> processes = ProcessBuilder.startPipeline(processBuilders);
+            List<Process> processes =
+                    ProcessBuilder.startPipeline(builders);
 
-            if (!processes.isEmpty()) {
-                Process firstProcess = processes.get(0);
-                Process lastProcess = processes.get(processes.size() - 1);
-
-                Thread inputThread = new Thread(() -> {
-                    try {
-                        System.in.transferTo(firstProcess.getOutputStream());
-                        firstProcess.getOutputStream().close();
-                    } catch (Exception ignored) {
-                    }
-                });
-
-                Thread outputThread = new Thread(() -> {
-                    try {
-                        lastProcess.getInputStream().transferTo(System.out);
-                    } catch (Exception ignored) {
-                    }
-                });
-
-                inputThread.setDaemon(true);
-                outputThread.start();
-
-                for (Process process : processes) {
-                    process.waitFor();
-                }
-
-                outputThread.join();
+            if (processes.isEmpty()) {
+                return;
             }
+
+            Process firstProcess = processes.get(0);
+            Process lastProcess = processes.get(processes.size() - 1);
+
+            Thread inputThread = new Thread(() -> {
+                try {
+                    System.in.transferTo(firstProcess.getOutputStream());
+                    firstProcess.getOutputStream().close();
+                } catch (Exception ignored) {
+                }
+            });
+
+            Thread outputThread = new Thread(() -> {
+                try {
+                    lastProcess.getInputStream().transferTo(System.out);
+                    System.out.flush();
+                } catch (Exception ignored) {
+                }
+            });
+
+            inputThread.setDaemon(true);
+            inputThread.start();
+            outputThread.start();
+
+            for (Process process : processes) {
+                process.waitFor();
+            }
+
+            outputThread.join();
         } catch (Exception e) {
-            System.out.println(pipeline.get(0).get(0) + ": command not found");
+            System.out.println(
+                    pipeline.get(0).get(0) + ": command not found"
+            );
         }
     }
 
-    private static List<String> preparePipelineCommand(List<String> commandParts) {
+    private static List<String> preparePipelineCommand(
+            List<String> commandParts
+    ) {
         String command = commandParts.get(0);
 
-        if (command.equals("echo")) {
-            List<String> result = new ArrayList<>();
-            result.add("/bin/echo");
+        switch (command) {
+            case "echo":
+                return prepareEchoPipelineCommand(commandParts);
 
-            if (commandParts.size() > 1) {
-                result.addAll(commandParts.subList(1, commandParts.size()));
-            }
+            case "pwd":
+                return List.of(
+                        "/bin/sh",
+                        "-c",
+                        "printf '%s\\n' \"$PWD\""
+                );
 
-            return result;
+            case "type":
+                return prepareTypePipelineCommand(commandParts);
+
+            case "history":
+                return prepareHistoryPipelineCommand(commandParts);
+
+            case "exit":
+                return List.of(
+                        "/bin/sh",
+                        "-c",
+                        "exit 0"
+                );
+
+            case "cd":
+                return List.of(
+                        "/bin/sh",
+                        "-c",
+                        "true"
+                );
+
+            default:
+                String executablePath = findExecutable(command);
+
+                if (executablePath == null) {
+                    return null;
+                }
+
+                List<String> result =
+                        new ArrayList<>(commandParts);
+
+                result.set(0, executablePath);
+                return result;
         }
-
-        if (command.equals("pwd")) {
-            List<String> result = new ArrayList<>();
-            result.add("/bin/pwd");
-            return result;
-        }
-
-        String executablePath = findExecutable(command);
-
-        if (executablePath == null) {
-            return null;
-        }
-
-        List<String> result = new ArrayList<>(commandParts);
-        result.set(0, executablePath);
-        return result;
     }
 
-    private static void handleHistory(List<String> commandParts) {
+    private static List<String> prepareEchoPipelineCommand(
+            List<String> commandParts
+    ) {
+        StringBuilder output = new StringBuilder();
+
+        for (int i = 1; i < commandParts.size(); i++) {
+            if (i > 1) {
+                output.append(" ");
+            }
+
+            output.append(commandParts.get(i));
+        }
+
+        output.append("\n");
+
+        return List.of(
+                "/bin/sh",
+                "-c",
+                "printf '%s' " + shellQuote(output.toString())
+        );
+    }
+
+    private static List<String> prepareTypePipelineCommand(
+            List<String> commandParts
+    ) {
+        if (commandParts.size() < 2) {
+            return List.of(
+                    "/bin/sh",
+                    "-c",
+                    "true"
+            );
+        }
+
+        String target = commandParts.get(1);
+        String output;
+
+        if (isBuiltin(target)) {
+            output = target + " is a shell builtin\n";
+        } else {
+            String executablePath = findExecutable(target);
+
+            if (executablePath != null) {
+                output = target + " is " + executablePath + "\n";
+            } else {
+                output = target + ": not found\n";
+            }
+        }
+
+        return List.of(
+                "/bin/sh",
+                "-c",
+                "printf '%s' " + shellQuote(output)
+        );
+    }
+
+    private static List<String> prepareHistoryPipelineCommand(
+            List<String> commandParts
+    ) {
         int count = history.size();
 
         if (commandParts.size() > 1) {
@@ -193,50 +288,120 @@ public class Main {
             }
         }
 
-        int startIndex = Math.max(0, history.size() - count);
+        int startIndex =
+                Math.max(0, history.size() - count);
+
+        StringBuilder output = new StringBuilder();
 
         for (int i = startIndex; i < history.size(); i++) {
-            System.out.printf("%5d  %s%n", i + 1, history.get(i));
+            output.append(
+                    String.format(
+                            "%5d  %s%n",
+                            i + 1,
+                            history.get(i)
+                    )
+            );
+        }
+
+        return List.of(
+                "/bin/sh",
+                "-c",
+                "printf '%s' " + shellQuote(output.toString())
+        );
+    }
+
+    private static String shellQuote(String value) {
+        return "'" + value.replace("'", "'\"'\"'") + "'";
+    }
+
+    private static void handleHistory(
+            List<String> commandParts
+    ) {
+        int count = history.size();
+
+        if (commandParts.size() > 1) {
+            try {
+                count = Integer.parseInt(commandParts.get(1));
+
+                if (count < 0) {
+                    count = 0;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        int startIndex =
+                Math.max(0, history.size() - count);
+
+        for (int i = startIndex; i < history.size(); i++) {
+            System.out.printf(
+                    "%5d  %s%n",
+                    i + 1,
+                    history.get(i)
+            );
         }
     }
 
-    private static void changeDirectory(List<String> commandParts) {
+    private static void changeDirectory(
+            List<String> commandParts
+    ) {
+        String directory;
+
         if (commandParts.size() < 2) {
-            String home = System.getenv("HOME");
+            directory = System.getenv("HOME");
 
-            if (home != null) {
-                currentDirectory = Paths.get(home).toAbsolutePath().normalize();
+            if (directory == null) {
+                directory = System.getProperty("user.home");
             }
-
-            return;
+        } else {
+            directory = commandParts.get(1);
         }
-
-        String directory = commandParts.get(1);
 
         if (directory.equals("~")) {
             String home = System.getenv("HOME");
 
-            if (home != null) {
-                directory = home;
+            if (home == null) {
+                home = System.getProperty("user.home");
             }
+
+            directory = home;
+        } else if (directory.startsWith("~/")) {
+            String home = System.getenv("HOME");
+
+            if (home == null) {
+                home = System.getProperty("user.home");
+            }
+
+            directory =
+                    home + directory.substring(1);
         }
 
         Path targetPath = Paths.get(directory);
 
         if (!targetPath.isAbsolute()) {
-            targetPath = currentDirectory.resolve(targetPath);
+            targetPath =
+                    currentDirectory.resolve(targetPath);
         }
 
-        targetPath = targetPath.normalize();
+        targetPath =
+                targetPath.toAbsolutePath().normalize();
 
         if (Files.isDirectory(targetPath)) {
-            currentDirectory = targetPath.toAbsolutePath();
+            currentDirectory = targetPath;
         } else {
-            System.out.println("cd: " + directory + ": No such file or directory");
+            System.out.println(
+                    "cd: "
+                            + commandParts.get(
+                                    commandParts.size() - 1
+                            )
+                            + ": No such file or directory"
+            );
         }
     }
 
-    private static void handleType(List<String> commandParts) {
+    private static void handleType(
+            List<String> commandParts
+    ) {
         if (commandParts.size() < 2) {
             return;
         }
@@ -244,16 +409,22 @@ public class Main {
         String target = commandParts.get(1);
 
         if (isBuiltin(target)) {
-            System.out.println(target + " is a shell builtin");
+            System.out.println(
+                    target + " is a shell builtin"
+            );
             return;
         }
 
         String executablePath = findExecutable(target);
 
         if (executablePath != null) {
-            System.out.println(target + " is " + executablePath);
+            System.out.println(
+                    target + " is " + executablePath
+            );
         } else {
-            System.out.println(target + ": not found");
+            System.out.println(
+                    target + ": not found"
+            );
         }
     }
 
@@ -268,16 +439,19 @@ public class Main {
 
     private static String findExecutable(String command) {
         if (command.contains("/")) {
-            Path path = Paths.get(command);
+            Path executable = Paths.get(command);
 
-            if (!path.isAbsolute()) {
-                path = currentDirectory.resolve(path);
+            if (!executable.isAbsolute()) {
+                executable =
+                        currentDirectory.resolve(executable);
             }
 
-            path = path.normalize();
+            executable =
+                    executable.toAbsolutePath().normalize();
 
-            if (Files.isRegularFile(path) && Files.isExecutable(path)) {
-                return path.toString();
+            if (Files.isRegularFile(executable)
+                    && Files.isExecutable(executable)) {
+                return executable.toString();
             }
 
             return null;
@@ -289,12 +463,15 @@ public class Main {
             return null;
         }
 
-        String[] directories = pathVariable.split(File.pathSeparator);
+        String[] directories =
+                pathVariable.split(File.pathSeparator);
 
         for (String directory : directories) {
-            Path executable = Paths.get(directory, command);
+            Path executable =
+                    Paths.get(directory, command);
 
-            if (Files.isRegularFile(executable) && Files.isExecutable(executable)) {
+            if (Files.isRegularFile(executable)
+                    && Files.isExecutable(executable)) {
                 return executable.toString();
             }
         }
@@ -302,34 +479,51 @@ public class Main {
         return null;
     }
 
-    private static void executeExternalCommand(List<String> commandParts) {
+    private static void executeExternalCommand(
+            List<String> commandParts
+    ) {
         String command = commandParts.get(0);
         String executablePath = findExecutable(command);
 
         if (executablePath == null) {
-            System.out.println(command + ": command not found");
+            System.out.println(
+                    command + ": command not found"
+            );
             return;
         }
 
         try {
-            List<String> processCommand = new ArrayList<>(commandParts);
+            List<String> processCommand =
+                    new ArrayList<>(commandParts);
+
             processCommand.set(0, executablePath);
 
-            ProcessBuilder processBuilder = new ProcessBuilder(processCommand);
-            processBuilder.directory(currentDirectory.toFile());
-            processBuilder.inheritIO();
+            ProcessBuilder builder =
+                    new ProcessBuilder(processCommand);
 
-            Process process = processBuilder.start();
+            builder.directory(currentDirectory.toFile());
+            builder.inheritIO();
+
+            Process process = builder.start();
             process.waitFor();
         } catch (Exception e) {
-            System.out.println(command + ": command not found");
+            System.out.println(
+                    command + ": command not found"
+            );
         }
     }
 
-    private static List<List<String>> parsePipeline(String input) {
-        List<List<String>> pipeline = new ArrayList<>();
-        List<String> currentCommand = new ArrayList<>();
-        StringBuilder currentToken = new StringBuilder();
+    private static List<List<String>> parsePipeline(
+            String input
+    ) {
+        List<List<String>> pipeline =
+                new ArrayList<>();
+
+        List<String> currentCommand =
+                new ArrayList<>();
+
+        StringBuilder currentToken =
+                new StringBuilder();
 
         boolean insideSingleQuotes = false;
         boolean insideDoubleQuotes = false;
@@ -347,8 +541,10 @@ public class Main {
             }
 
             if (character == '\\' && !insideSingleQuotes) {
-                if (insideDoubleQuotes && i + 1 < input.length()) {
-                    char nextCharacter = input.charAt(i + 1);
+                if (insideDoubleQuotes
+                        && i + 1 < input.length()) {
+                    char nextCharacter =
+                            input.charAt(i + 1);
 
                     if (nextCharacter == '\\'
                             || nextCharacter == '"'
@@ -366,36 +562,53 @@ public class Main {
                 continue;
             }
 
-            if (character == '\'' && !insideDoubleQuotes) {
-                insideSingleQuotes = !insideSingleQuotes;
+            if (character == '\''
+                    && !insideDoubleQuotes) {
+                insideSingleQuotes =
+                        !insideSingleQuotes;
+
                 tokenStarted = true;
                 continue;
             }
 
-            if (character == '"' && !insideSingleQuotes) {
-                insideDoubleQuotes = !insideDoubleQuotes;
+            if (character == '"'
+                    && !insideSingleQuotes) {
+                insideDoubleQuotes =
+                        !insideDoubleQuotes;
+
                 tokenStarted = true;
                 continue;
             }
 
-            if (character == '|' && !insideSingleQuotes && !insideDoubleQuotes) {
+            if (character == '|'
+                    && !insideSingleQuotes
+                    && !insideDoubleQuotes) {
                 if (tokenStarted) {
-                    currentCommand.add(currentToken.toString());
+                    currentCommand.add(
+                            currentToken.toString()
+                    );
+
                     currentToken.setLength(0);
                     tokenStarted = false;
                 }
 
                 if (!currentCommand.isEmpty()) {
                     pipeline.add(currentCommand);
-                    currentCommand = new ArrayList<>();
+                    currentCommand =
+                            new ArrayList<>();
                 }
 
                 continue;
             }
 
-            if (Character.isWhitespace(character) && !insideSingleQuotes && !insideDoubleQuotes) {
+            if (Character.isWhitespace(character)
+                    && !insideSingleQuotes
+                    && !insideDoubleQuotes) {
                 if (tokenStarted) {
-                    currentCommand.add(currentToken.toString());
+                    currentCommand.add(
+                            currentToken.toString()
+                    );
+
                     currentToken.setLength(0);
                     tokenStarted = false;
                 }
@@ -413,7 +626,9 @@ public class Main {
         }
 
         if (tokenStarted) {
-            currentCommand.add(currentToken.toString());
+            currentCommand.add(
+                    currentToken.toString()
+            );
         }
 
         if (!currentCommand.isEmpty()) {
