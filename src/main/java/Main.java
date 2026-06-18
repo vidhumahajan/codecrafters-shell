@@ -3,8 +3,14 @@ package handlers;
 import dto.ParsedCommand;
 import utils.DirectoryScanner;
 
-import java.io.*;
-import java.nio.file.Paths;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,169 +18,387 @@ import java.util.Map;
 import static constants.Constants.*;
 
 public class CommandRegistry {
-    private static final Map<String, CommandHandler> handlers = Map.of(
-            echo, (cmd, _, out) -> out.println(String.join(" ", cmd.args())),
-            pwd, (_, _, out) -> out.println(DirectoryScanner.getWorkingDirectory()),
-            cd, (cmd, _, _) -> DirectoryScanner.changeDirectory(cmd.args()),
-            type, (cmd, _, out) -> handleType(cmd.args().isEmpty() ? "" : cmd.args().getFirst(), out),
-            exit, (_, _, _) -> System.exit(0),
-            history, (cmd, _, out) -> handleHistory(cmd, out)
-    );
-
     private static final List<String> historyState = new ArrayList<>();
+
+    private static final Map<String, CommandHandler> handlers = Map.of(
+            echo, (cmd, input, output) ->
+                    output.println(String.join(" ", cmd.args())),
+
+            pwd, (cmd, input, output) ->
+                    output.println(DirectoryScanner.getWorkingDirectory()),
+
+            cd, (cmd, input, output) ->
+                    DirectoryScanner.changeDirectory(cmd.args()),
+
+            type, (cmd, input, output) ->
+                    handleType(
+                            cmd.args().isEmpty()
+                                    ? ""
+                                    : cmd.args().get(0),
+                            output
+                    ),
+
+            exit, (cmd, input, output) ->
+                    System.exit(0),
+
+            history, (cmd, input, output) ->
+                    handleHistory(cmd, output)
+    );
 
     public static void addToHistory(String input) {
         historyState.add(input);
     }
 
-    public static void run(List<ParsedCommand> commands, PrintStream finalOutput) {
+    public static void run(
+            List<ParsedCommand> commands,
+            PrintStream finalOutput
+    ) {
         InputStream previousOutput = System.in;
         List<Process> runningProcesses = new ArrayList<>();
         List<Thread> activeThreads = new ArrayList<>();
 
         try {
             for (int i = 0; i < commands.size(); i++) {
-                ParsedCommand cmd = commands.get(i);
-                boolean isLast = (i == commands.size() - 1);
+                ParsedCommand command = commands.get(i);
+                boolean isLast = i == commands.size() - 1;
+
                 OutputStream currentOutput;
                 InputStream nextInput = null;
+
                 if (isLast) {
                     currentOutput = finalOutput;
                 } else {
-                    PipedInputStream snk = new PipedInputStream();
-                    nextInput = snk;
-                    currentOutput = new PipedOutputStream(snk);
+                    PipedInputStream pipedInput = new PipedInputStream();
+                    PipedOutputStream pipedOutput =
+                            new PipedOutputStream(pipedInput);
+
+                    nextInput = pipedInput;
+                    currentOutput = pipedOutput;
                 }
 
-                // --- EXECUTION ---
-                if (handlers.containsKey(cmd.command())) {
-                    if (cmd.stdErrRedirectFile() != null) {
-                        try {
-                            new FileOutputStream(cmd.stdErrRedirectFile(), cmd.append()).close();
-                        } catch (IOException e) {
-                            finalOutput.println("Error creating redirection file: " + e.getMessage());
-                        }
-                    }
-                    handleBuiltin(cmd, previousOutput, currentOutput, isLast, activeThreads);
+                if (handlers.containsKey(command.command())) {
+                    createErrorRedirectFile(command, finalOutput);
+
+                    handleBuiltin(
+                            command,
+                            previousOutput,
+                            currentOutput,
+                            isLast,
+                            activeThreads
+                    );
                 } else {
-                    ProcessBuilder pb = createBuilder(cmd);
-                    Process p = pb.start();
-                    runningProcesses.add(p);
+                    ProcessBuilder processBuilder =
+                            createBuilder(command);
 
-                    // 1. Handle Input (Feed previous command's output to this process)
+                    Process process = processBuilder.start();
+                    runningProcesses.add(process);
+
                     if (previousOutput != System.in) {
-                        // Threaded bridge for input to avoid deadlock
-                        bridgeStreamsThreaded(previousOutput, p.getOutputStream(), activeThreads);
+                        bridgeStreamsThreaded(
+                                previousOutput,
+                                process.getOutputStream(),
+                                activeThreads
+                        );
+                    } else {
+                        process.getOutputStream().close();
                     }
 
-                    // 2. Handle Output
                     if (isLast) {
-                        // CRITICAL FIX: Block the Main Thread here!
-                        // We do NOT spawn a thread for the final output.
-                        // We read it right here, ensuring we don't return until it's done.
-                        copyStream(p.getInputStream(), currentOutput);
+                        copyStream(
+                                process.getInputStream(),
+                                currentOutput
+                        );
                     } else {
-                        // Intermediate command: Use a thread so we can move to the next loop iteration
-                        bridgeStreamsThreaded(p.getInputStream(), currentOutput, activeThreads);
+                        bridgeStreamsThreaded(
+                                process.getInputStream(),
+                                currentOutput,
+                                activeThreads
+                        );
                     }
                 }
+
                 if (nextInput != null) {
                     previousOutput = nextInput;
                 }
             }
-            for (Process p : runningProcesses) p.waitFor();
-            for (Thread t : activeThreads) t.join();
-        } catch (Exception e) {
-            finalOutput.println(e.getMessage());
+
+            for (Process process : runningProcesses) {
+                process.waitFor();
+            }
+
+            for (Thread thread : activeThreads) {
+                thread.join();
+            }
+        } catch (Exception exception) {
+            if (exception.getMessage() != null) {
+                finalOutput.println(exception.getMessage());
+            }
         }
     }
 
-    private static void handleBuiltin(ParsedCommand cmd, InputStream in, OutputStream out, boolean isLast, List<Thread> threads) {
-        CommandHandler handler = handlers.get(cmd.command());
+    private static void createErrorRedirectFile(
+            ParsedCommand command,
+            PrintStream finalOutput
+    ) {
+        if (command.stdErrRedirectFile() == null) {
+            return;
+        }
+
+        File redirectFile =
+                new File(String.valueOf(command.stdErrRedirectFile()));
+
+        try {
+            File parent = redirectFile.getParentFile();
+
+            if (parent != null) {
+                parent.mkdirs();
+            }
+
+            FileOutputStream fileOutputStream =
+                    new FileOutputStream(
+                            redirectFile,
+                            command.append()
+                    );
+
+            fileOutputStream.close();
+        } catch (IOException exception) {
+            finalOutput.println(
+                    "Error creating redirection file: "
+                            + exception.getMessage()
+            );
+        }
+    }
+
+    private static void handleBuiltin(
+            ParsedCommand command,
+            InputStream input,
+            OutputStream output,
+            boolean isLast,
+            List<Thread> activeThreads
+    ) {
+        CommandHandler handler =
+                handlers.get(command.command());
 
         if (isLast) {
-            handler.handle(cmd, in, new PrintStream(out));
-        } else {
-            Thread t = new Thread(() -> {
-                try (PrintStream ps = new PrintStream(out)) {
-                    handler.handle(cmd, in, ps);
-                } catch (Exception e) {
-                    System.out.println(e.getMessage());
-                }
-            });
-            t.start();
-            threads.add(t);
-        }
-    }
+            PrintStream printStream =
+                    new PrintStream(output, true);
 
-    private static void copyStream(InputStream in, OutputStream out) throws IOException {
-        try (in) {
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) != -1) {
-                out.write(buffer, 0, n);
-                out.flush();
-            }
+            handler.handle(command, input, printStream);
+            printStream.flush();
+            return;
         }
-    }
 
-    private static void bridgeStreamsThreaded(InputStream in, OutputStream out, List<Thread> threads) {
-        Thread t = new Thread(() -> {
-            try (in; out) {
-                byte[] buffer = new byte[8192];
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, n);
-                    out.flush();
+        Thread thread = new Thread(() -> {
+            PrintStream printStream =
+                    new PrintStream(output, true);
+
+            try {
+                handler.handle(command, input, printStream);
+                printStream.flush();
+            } catch (Exception exception) {
+                if (exception.getMessage() != null) {
+                    System.err.println(exception.getMessage());
                 }
-            } catch (IOException e) {
-                // Ignore broken pipes (common in pipelines)
+            } finally {
+                printStream.close();
             }
         });
-        t.start();
-        threads.add(t);
+
+        thread.start();
+        activeThreads.add(thread);
     }
 
-    private static ProcessBuilder createBuilder(ParsedCommand parsedCommand) {
+    private static void copyStream(
+            InputStream input,
+            OutputStream output
+    ) throws IOException {
+        byte[] buffer = new byte[8192];
+        int bytesRead;
+
+        try {
+            while ((bytesRead = input.read(buffer)) != -1) {
+                output.write(buffer, 0, bytesRead);
+                output.flush();
+            }
+        } finally {
+            input.close();
+        }
+    }
+
+    private static void bridgeStreamsThreaded(
+            InputStream input,
+            OutputStream output,
+            List<Thread> activeThreads
+    ) {
+        Thread thread = new Thread(() -> {
+            byte[] buffer = new byte[8192];
+            int bytesRead;
+
+            try {
+                while ((bytesRead = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, bytesRead);
+                    output.flush();
+                }
+            } catch (IOException ignored) {
+            } finally {
+                try {
+                    input.close();
+                } catch (IOException ignored) {
+                }
+
+                try {
+                    output.close();
+                } catch (IOException ignored) {
+                }
+            }
+        });
+
+        thread.start();
+        activeThreads.add(thread);
+    }
+
+    private static ProcessBuilder createBuilder(
+            ParsedCommand parsedCommand
+    ) {
         String path = System.getenv("PATH");
-        String found = DirectoryScanner.findExecutable(parsedCommand.command(), path);
-        if (found == null) throw new IllegalArgumentException(parsedCommand.command() + ": command not found");
 
-        String execName = Paths.get(found).getFileName().toString();
-        List<String> cmdArgs = new ArrayList<>();
-        cmdArgs.add(execName);
-        cmdArgs.addAll(parsedCommand.args());
+        String executablePath =
+                DirectoryScanner.findExecutable(
+                        parsedCommand.command(),
+                        path
+                );
 
-        ProcessBuilder pb = new ProcessBuilder(cmdArgs);
-        pb.directory(new File(found).getParentFile());
+        if (executablePath == null) {
+            throw new IllegalArgumentException(
+                    parsedCommand.command()
+                            + ": command not found"
+            );
+        }
+
+        List<String> commandArguments =
+                new ArrayList<>();
+
+        commandArguments.add(executablePath);
+        commandArguments.addAll(parsedCommand.args());
+
+        ProcessBuilder processBuilder =
+                new ProcessBuilder(commandArguments);
+
+        String workingDirectory =
+                String.valueOf(
+                        DirectoryScanner.getWorkingDirectory()
+                );
+
+        processBuilder.directory(
+                new File(workingDirectory)
+        );
 
         if (parsedCommand.stdErrRedirectFile() != null) {
-            pb.redirectError(parsedCommand.append() ?
-                    ProcessBuilder.Redirect.appendTo(new File(parsedCommand.stdErrRedirectFile())) :
-                    ProcessBuilder.Redirect.to(new File(parsedCommand.stdErrRedirectFile()))
+            File redirectFile =
+                    new File(
+                            String.valueOf(
+                                    parsedCommand.stdErrRedirectFile()
+                            )
+                    );
+
+            if (parsedCommand.append()) {
+                processBuilder.redirectError(
+                        ProcessBuilder.Redirect.appendTo(
+                                redirectFile
+                        )
+                );
+            } else {
+                processBuilder.redirectError(
+                        ProcessBuilder.Redirect.to(
+                                redirectFile
+                        )
+                );
+            }
+        } else {
+            processBuilder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+        }
+
+        return processBuilder;
+    }
+
+    private static void handleType(
+            String argument,
+            PrintStream printStream
+    ) {
+        if (argument.isEmpty()) {
+            printStream.println("missing operand");
+            return;
+        }
+
+        if (handlers.containsKey(argument)) {
+            printStream.println(
+                    argument + " is a shell builtin"
+            );
+            return;
+        }
+
+        String executablePath =
+                DirectoryScanner.findExecutable(
+                        argument,
+                        System.getenv("PATH")
+                );
+
+        if (executablePath != null) {
+            printStream.println(
+                    argument + " is " + executablePath
             );
         } else {
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            printStream.println(
+                    argument + ": not found"
+            );
         }
-
-        return pb;
     }
 
-    private static void handleType(String arg, PrintStream printStream) {
-        if (arg.isEmpty()) { printStream.println("missing operand"); return; }
-        if (handlers.containsKey(arg)) { printStream.println(arg + " is a shell builtin"); return; }
-        String found = DirectoryScanner.findExecutable(arg, System.getenv("PATH"));
-        if (found != null) printStream.println(arg + " is " + found);
-        else printStream.println(arg + ": not found");
-    }
-
-    private static void handleHistory(ParsedCommand cmd, PrintStream printStream) {
-        if(historyState.isEmpty()) return;
-        StringBuilder sb = new StringBuilder();
-        int historySize = cmd.args().isEmpty() ? historyState.size() : Integer.parseInt(cmd.args().getFirst());
-        for (int i = historyState.size() - historySize; i < historyState.size(); i++) {
-            sb.append(String.format("%5d  %s%n", i + 1, historyState.get(i)));
+    private static void handleHistory(
+            ParsedCommand command,
+            PrintStream printStream
+    ) {
+        if (historyState.isEmpty()) {
+            return;
         }
-        printStream.print(sb);
+
+        int historySize = historyState.size();
+
+        if (!command.args().isEmpty()) {
+            try {
+                historySize =
+                        Integer.parseInt(
+                                command.args().get(0)
+                        );
+            } catch (NumberFormatException ignored) {
+                historySize = historyState.size();
+            }
+        }
+
+        if (historySize < 0) {
+            historySize = 0;
+        }
+
+        int startIndex =
+                Math.max(
+                        0,
+                        historyState.size() - historySize
+                );
+
+        for (
+                int i = startIndex;
+                i < historyState.size();
+                i++
+        ) {
+            printStream.printf(
+                    "%5d  %s%n",
+                    i + 1,
+                    historyState.get(i)
+            );
+        }
+
+        printStream.flush();
     }
 }
