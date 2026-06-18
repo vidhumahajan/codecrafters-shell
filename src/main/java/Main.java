@@ -14,13 +14,22 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 
 public class Main {
-    private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type", "complete", "jobs");
+    private static final Set<String> BUILTINS = Set.of(
+            "echo",
+            "exit",
+            "type",
+            "complete",
+            "jobs",
+            "history"
+    );
 
     private static final Map<String, String> COMPLETIONS =
             new HashMap<>();
 
     private static final List<Job> JOBS =
+            new ArrayList<>();
+
+    private static final List<String> HISTORY =
             new ArrayList<>();
 
     private static class Job {
@@ -61,6 +70,12 @@ public class Main {
                 if (input == null) {
                     break;
                 }
+
+                if (input.isBlank()) {
+                    continue;
+                }
+
+                HISTORY.add(input);
 
                 List<String> parts = parseInput(input);
 
@@ -126,8 +141,8 @@ public class Main {
                 }
 
                 try {
-                    if (command.equals("echo")) {
-                        output.println(
+                    switch (command) {
+                        case "echo" -> output.println(
                                 String.join(
                                         " ",
                                         info.commandParts.subList(
@@ -136,21 +151,23 @@ public class Main {
                                         )
                                 )
                         );
-                    } else if (command.equals("type")) {
-                        handleType(
+
+                        case "type" -> handleType(
                                 info.commandParts,
                                 output,
                                 error
                         );
-                    } else if (command.equals("complete")) {
-                        handleComplete(
+
+                        case "complete" -> handleComplete(
                                 info.commandParts,
                                 output
                         );
-                    } else if (command.equals("jobs")) {
-                        printJobs(output);
-                    } else {
-                        runExternalCommand(
+
+                        case "jobs" -> printJobs(output);
+
+                        case "history" -> printHistory(output);
+
+                        default -> runExternalCommand(
                                 info.commandParts,
                                 background,
                                 info,
@@ -172,6 +189,12 @@ public class Main {
         }
     }
 
+    private static void printHistory(PrintStream output) {
+        for (int i = 0; i < HISTORY.size(); i++) {
+            output.printf("%5d  %s%n", i + 1, HISTORY.get(i));
+        }
+    }
+
     private static void runPipelineBuiltin(
             String[] args
     ) {
@@ -179,8 +202,7 @@ public class Main {
             return;
         }
 
-        List<String> commandParts =
-                new ArrayList<>();
+        List<String> commandParts = new ArrayList<>();
 
         for (int i = 1; i < args.length; i++) {
             commandParts.add(args[i]);
@@ -188,8 +210,8 @@ public class Main {
 
         String command = commandParts.get(0);
 
-        if (command.equals("echo")) {
-            System.out.println(
+        switch (command) {
+            case "echo" -> System.out.println(
                     String.join(
                             " ",
                             commandParts.subList(
@@ -198,14 +220,16 @@ public class Main {
                             )
                     )
             );
-        } else if (command.equals("type")) {
-            handleType(
+
+            case "type" -> handleType(
                     commandParts,
                     System.out,
                     System.err
             );
-        } else if (command.equals("jobs")) {
-            printJobs(System.out);
+
+            case "jobs" -> printJobs(System.out);
+
+            case "history" -> printHistory(System.out);
         }
     }
 
@@ -236,6 +260,7 @@ public class Main {
         }
 
         commands.add(currentCommand);
+
         return commands;
     }
 
@@ -351,7 +376,8 @@ public class Main {
     ) {
         return command.equals("echo")
                 || command.equals("type")
-                || command.equals("jobs");
+                || command.equals("jobs")
+                || command.equals("history");
     }
 
     private static RedirectionInfo extractRedirections(
@@ -409,7 +435,8 @@ public class Main {
             return;
         }
 
-        String path = findExecutable(commandName);
+        String path =
+                findExecutable(commandName);
 
         if (path != null) {
             output.println(
