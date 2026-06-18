@@ -227,7 +227,8 @@ public class Main {
                 processes = new ArrayList<>();
                 processes.add(builders.get(0).start());
             } else {
-                processes = ProcessBuilder.startPipeline(builders);
+                processes =
+                        ProcessBuilder.startPipeline(builders);
             }
 
             if (processes.isEmpty()) {
@@ -303,7 +304,9 @@ public class Main {
                     new ProcessBuilder(preparedCommand);
 
             builder.directory(currentDirectory.toFile());
-            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+            builder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
 
             builders.add(builder);
         }
@@ -325,7 +328,9 @@ public class Main {
                         "/bin/sh",
                         "-c",
                         "printf '%s\\n' "
-                                + shellQuote(currentDirectory.toString())
+                                + shellQuote(
+                                        currentDirectory.toString()
+                                )
                 );
 
             case "type":
@@ -407,10 +412,12 @@ public class Main {
         if (isBuiltin(target)) {
             output = target + " is a shell builtin";
         } else {
-            String executablePath = findExecutable(target);
+            String executablePath =
+                    findExecutable(target);
 
             if (executablePath != null) {
-                output = target + " is " + executablePath;
+                output =
+                        target + " is " + executablePath;
             } else {
                 output = target + ": not found";
             }
@@ -465,6 +472,7 @@ public class Main {
                     .append(marker)
                     .append("  Running                 ")
                     .append(job.commandLine)
+                    .append(" &")
                     .append("\n");
         }
 
@@ -480,7 +488,8 @@ public class Main {
             List<String> commandParts
     ) {
         String command = commandParts.get(0);
-        String executablePath = findExecutable(command);
+        String executablePath =
+                findExecutable(command);
 
         if (executablePath == null) {
             System.out.println(
@@ -552,14 +561,18 @@ public class Main {
 
         for (int i = 0; i < activeJobs.size(); i++) {
             int number = activeJobs.get(i);
-            BackgroundJob job = backgroundJobs.get(number);
-            String marker = getJobMarker(activeJobs, i);
+            BackgroundJob job =
+                    backgroundJobs.get(number);
+
+            String marker =
+                    getJobMarker(activeJobs, i);
 
             System.out.println(
                     "[" + number + "]"
                             + marker
                             + "  Running                 "
                             + job.commandLine
+                            + " &"
             );
         }
     }
@@ -595,14 +608,17 @@ public class Main {
     }
 
     private static void printCompletedJobs() {
-        List<Integer> completedJobs = new ArrayList<>();
+        List<Integer> completedJobs =
+                new ArrayList<>();
+
         List<Integer> allJobs =
                 new ArrayList<>(backgroundJobs.keySet());
 
         allJobs.sort(Integer::compareTo);
 
         for (int number : allJobs) {
-            BackgroundJob job = backgroundJobs.get(number);
+            BackgroundJob job =
+                    backgroundJobs.get(number);
 
             if (job != null && !job.isAlive()) {
                 System.out.println(
@@ -643,7 +659,8 @@ public class Main {
             directory = System.getenv("HOME");
 
             if (directory == null) {
-                directory = System.getProperty("user.home");
+                directory =
+                        System.getProperty("user.home");
             }
         } else {
             directory = commandParts.get(1);
@@ -653,7 +670,8 @@ public class Main {
             String home = System.getenv("HOME");
 
             if (home == null) {
-                home = System.getProperty("user.home");
+                home =
+                        System.getProperty("user.home");
             }
 
             directory = home;
@@ -661,10 +679,12 @@ public class Main {
             String home = System.getenv("HOME");
 
             if (home == null) {
-                home = System.getProperty("user.home");
+                home =
+                        System.getProperty("user.home");
             }
 
-            directory = home + directory.substring(1);
+            directory =
+                    home + directory.substring(1);
         }
 
         Path targetPath = Paths.get(directory);
@@ -704,7 +724,8 @@ public class Main {
             return;
         }
 
-        String executablePath = findExecutable(target);
+        String executablePath =
+                findExecutable(target);
 
         if (executablePath != null) {
             System.out.println(
@@ -795,7 +816,7 @@ public class Main {
                     .substring(0, lastIndex)
                     .trim();
 
-            commandLine = input + " &";
+            commandLine = input;
         }
 
         return new ParsedInput(
