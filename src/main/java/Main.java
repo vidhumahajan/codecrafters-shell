@@ -8,7 +8,7 @@ import java.util.TreeSet;
 
 public class Main {
     private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type");
+            Set.of("echo", "exit", "type", "complete");
 
     public static void main(String[] args) throws Exception {
         enableRawMode();
@@ -113,6 +113,8 @@ public class Main {
                                 error.println(commandName + ": not found");
                             }
                         }
+                    } else if (command.equals("complete")) {
+                        continue;
                     } else {
                         String executablePath = findExecutable(command);
 
