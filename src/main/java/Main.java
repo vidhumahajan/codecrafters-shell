@@ -249,7 +249,9 @@ public class Main {
                     int lastSpace = currentInput.lastIndexOf(' ');
                     String prefix = currentInput.substring(lastSpace + 1);
 
-                    if (matches.size() == 1) {
+                    if (matches.isEmpty()) {
+                        System.out.print('\u0007');
+                    } else if (matches.size() == 1) {
                         String completion = matches.get(0);
 
                         if (completion.startsWith(prefix)) {
@@ -259,9 +261,7 @@ public class Main {
                             input.append(remaining);
                             System.out.print(remaining);
                         } else {
-                            int removeCount = prefix.length();
-
-                            for (int i = 0; i < removeCount; i++) {
+                            for (int i = 0; i < prefix.length(); i++) {
                                 input.deleteCharAt(input.length() - 1);
                                 System.out.print("\b \b");
                             }
@@ -269,13 +269,9 @@ public class Main {
                             input.append(completion).append(" ");
                             System.out.print(completion + " ");
                         }
-
-                        previousKeyWasTab = false;
-                    } else {
-                        System.out.print('\u0007');
-                        previousKeyWasTab = false;
                     }
 
+                    previousKeyWasTab = false;
                     System.out.flush();
                     continue;
                 }
@@ -363,10 +359,6 @@ public class Main {
 
         ProcessBuilder processBuilder =
                 new ProcessBuilder(scriptPath);
-
-        processBuilder.redirectError(
-                ProcessBuilder.Redirect.INHERIT
-        );
 
         Process process = processBuilder.start();
 
