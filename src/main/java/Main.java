@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 
 public class Main {
     private static final Set<String> BUILTINS =
@@ -45,6 +46,11 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("--pipeline-builtin")) {
+            runPipelineBuiltin(args);
+            return;
+        }
+
         enableRawMode();
 
         try {
@@ -181,6 +187,45 @@ public class Main {
         }
     }
 
+    private static void runPipelineBuiltin(
+            String[] args
+    ) {
+        if (args.length < 2) {
+            return;
+        }
+
+        String command = args[1];
+        List<String> commandParts = new ArrayList<>();
+
+        for (int i = 1; i < args.length; i++) {
+            commandParts.add(args[i]);
+        }
+
+        if (command.equals("echo")) {
+            if (commandParts.size() > 1) {
+                System.out.println(
+                        String.join(
+                                " ",
+                                commandParts.subList(
+                                        1,
+                                        commandParts.size()
+                                )
+                        )
+                );
+            } else {
+                System.out.println();
+            }
+        } else if (command.equals("type")) {
+            handleType(
+                    commandParts,
+                    System.out,
+                    System.err
+            );
+        } else if (command.equals("jobs")) {
+            printJobs(System.out);
+        }
+    }
+
     private static RedirectionInfo extractRedirections(
             List<String> parts
     ) {
@@ -218,55 +263,38 @@ public class Main {
             List<String> leftCommand,
             List<String> rightCommand
     ) throws Exception {
-        if (findExecutable(leftCommand.get(0)) == null) {
-            System.err.println(
-                    leftCommand.get(0)
-                            + ": command not found"
-            );
+        ProcessBuilder leftBuilder =
+                createPipelineProcess(leftCommand);
+
+        ProcessBuilder rightBuilder =
+                createPipelineProcess(rightCommand);
+
+        if (leftBuilder == null || rightBuilder == null) {
             return;
         }
 
-        if (findExecutable(rightCommand.get(0)) == null) {
-            System.err.println(
-                    rightCommand.get(0)
-                            + ": command not found"
-            );
-            return;
-        }
+        leftBuilder.redirectError(
+                ProcessBuilder.Redirect.INHERIT
+        );
+
+        rightBuilder.redirectOutput(
+                ProcessBuilder.Redirect.INHERIT
+        );
+
+        rightBuilder.redirectError(
+                ProcessBuilder.Redirect.INHERIT
+        );
 
         disableRawMode();
 
         try {
-            ProcessBuilder leftBuilder =
-                    new ProcessBuilder(leftCommand);
-
-            ProcessBuilder rightBuilder =
-                    new ProcessBuilder(rightCommand);
-
-            leftBuilder.redirectInput(
-                    ProcessBuilder.Redirect.INHERIT
-            );
-
-            leftBuilder.redirectError(
-                    ProcessBuilder.Redirect.INHERIT
-            );
-
-            rightBuilder.redirectOutput(
-                    ProcessBuilder.Redirect.INHERIT
-            );
-
-            rightBuilder.redirectError(
-                    ProcessBuilder.Redirect.INHERIT
-            );
-
-            List<ProcessBuilder> builders =
-                    List.of(
-                            leftBuilder,
-                            rightBuilder
-                    );
-
             List<Process> processes =
-                    ProcessBuilder.startPipeline(builders);
+                    ProcessBuilder.startPipeline(
+                            List.of(
+                                    leftBuilder,
+                                    rightBuilder
+                            )
+                    );
 
             Process leftProcess = processes.get(0);
             Process rightProcess = processes.get(1);
@@ -278,7 +306,7 @@ public class Main {
 
                 if (!leftProcess.waitFor(
                         200,
-                        java.util.concurrent.TimeUnit.MILLISECONDS
+                        TimeUnit.MILLISECONDS
                 )) {
                     leftProcess.destroyForcibly();
                     leftProcess.waitFor();
@@ -289,6 +317,57 @@ public class Main {
         } finally {
             enableRawMode();
         }
+    }
+
+    private static ProcessBuilder createPipelineProcess(
+            List<String> commandParts
+    ) {
+        if (commandParts.isEmpty()) {
+            return null;
+        }
+
+        String command = commandParts.get(0);
+
+        if (isPipelineBuiltin(command)) {
+            List<String> javaCommand =
+                    new ArrayList<>();
+
+            String javaExecutable =
+                    System.getProperty("java.home")
+                            + File.separator
+                            + "bin"
+                            + File.separator
+                            + "java";
+
+            javaCommand.add(javaExecutable);
+            javaCommand.add("-cp");
+            javaCommand.add(
+                    System.getProperty("java.class.path")
+            );
+            javaCommand.add(Main.class.getName());
+            javaCommand.add("--pipeline-builtin");
+            javaCommand.addAll(commandParts);
+
+            return new ProcessBuilder(javaCommand);
+        }
+
+        if (findExecutable(command) == null) {
+            System.err.println(
+                    command + ": command not found"
+            );
+
+            return null;
+        }
+
+        return new ProcessBuilder(commandParts);
+    }
+
+    private static boolean isPipelineBuiltin(
+            String command
+    ) {
+        return command.equals("echo")
+                || command.equals("type")
+                || command.equals("jobs");
     }
 
     private static void handleType(
