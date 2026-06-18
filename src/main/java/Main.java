@@ -1,7 +1,9 @@
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -34,6 +36,14 @@ public class Main {
         }
     }
 
+    private static class RedirectionInfo {
+        private final List<String> commandParts = new ArrayList<>();
+        private String stdoutFile;
+        private String stderrFile;
+        private boolean appendStdout;
+        private boolean appendStderr;
+    }
+
     public static void main(String[] args) throws Exception {
         enableRawMode();
 
@@ -62,44 +72,42 @@ public class Main {
                     continue;
                 }
 
-                String stdoutFile = null;
-                String stderrFile = null;
-                boolean appendStdout = false;
-                boolean appendStderr = false;
+                int pipeIndex = parts.indexOf("|");
 
-                List<String> commandParts =
-                        new ArrayList<>();
+                if (pipeIndex >= 0) {
+                    List<String> leftCommand =
+                            new ArrayList<>(
+                                    parts.subList(0, pipeIndex)
+                            );
 
-                for (int i = 0; i < parts.size(); i++) {
-                    String part = parts.get(i);
+                    List<String> rightCommand =
+                            new ArrayList<>(
+                                    parts.subList(
+                                            pipeIndex + 1,
+                                            parts.size()
+                                    )
+                            );
 
-                    if ((part.equals(">") || part.equals("1>"))
-                            && i + 1 < parts.size()) {
-                        stdoutFile = parts.get(++i);
-                        appendStdout = false;
-                    } else if ((part.equals(">>")
-                            || part.equals("1>>"))
-                            && i + 1 < parts.size()) {
-                        stdoutFile = parts.get(++i);
-                        appendStdout = true;
-                    } else if (part.equals("2>")
-                            && i + 1 < parts.size()) {
-                        stderrFile = parts.get(++i);
-                        appendStderr = false;
-                    } else if (part.equals("2>>")
-                            && i + 1 < parts.size()) {
-                        stderrFile = parts.get(++i);
-                        appendStderr = true;
-                    } else {
-                        commandParts.add(part);
+                    if (!leftCommand.isEmpty()
+                            && !rightCommand.isEmpty()) {
+                        runPipeline(
+                                leftCommand,
+                                rightCommand
+                        );
                     }
-                }
 
-                if (commandParts.isEmpty()) {
                     continue;
                 }
 
-                String command = commandParts.get(0);
+                RedirectionInfo info =
+                        extractRedirections(parts);
+
+                if (info.commandParts.isEmpty()) {
+                    continue;
+                }
+
+                String command =
+                        info.commandParts.get(0);
 
                 if (command.equals("exit")) {
                     break;
@@ -108,20 +116,20 @@ public class Main {
                 PrintStream output = System.out;
                 PrintStream error = System.err;
 
-                if (stdoutFile != null) {
+                if (info.stdoutFile != null) {
                     output = new PrintStream(
                             new FileOutputStream(
-                                    stdoutFile,
-                                    appendStdout
+                                    info.stdoutFile,
+                                    info.appendStdout
                             )
                     );
                 }
 
-                if (stderrFile != null) {
+                if (info.stderrFile != null) {
                     error = new PrintStream(
                             new FileOutputStream(
-                                    stderrFile,
-                                    appendStderr
+                                    info.stderrFile,
+                                    info.appendStderr
                             )
                     );
                 }
@@ -131,48 +139,168 @@ public class Main {
                         output.println(
                                 String.join(
                                         " ",
-                                        commandParts.subList(
+                                        info.commandParts.subList(
                                                 1,
-                                                commandParts.size()
+                                                info.commandParts.size()
                                         )
                                 )
                         );
                     } else if (command.equals("type")) {
                         handleType(
-                                commandParts,
+                                info.commandParts,
                                 output,
                                 error
                         );
                     } else if (command.equals("complete")) {
                         handleComplete(
-                                commandParts,
+                                info.commandParts,
                                 output
                         );
                     } else if (command.equals("jobs")) {
                         printJobs(output);
                     } else {
                         runExternalCommand(
-                                commandParts,
+                                info.commandParts,
                                 background,
-                                stdoutFile,
-                                stderrFile,
-                                appendStdout,
-                                appendStderr,
+                                info,
                                 error
                         );
                     }
                 } finally {
-                    if (stdoutFile != null) {
+                    if (info.stdoutFile != null) {
                         output.close();
                     }
 
-                    if (stderrFile != null) {
+                    if (info.stderrFile != null) {
                         error.close();
                     }
                 }
             }
         } finally {
             disableRawMode();
+        }
+    }
+
+    private static RedirectionInfo extractRedirections(
+            List<String> parts
+    ) {
+        RedirectionInfo info =
+                new RedirectionInfo();
+
+        for (int i = 0; i < parts.size(); i++) {
+            String part = parts.get(i);
+
+            if ((part.equals(">")
+                    || part.equals("1>"))
+                    && i + 1 < parts.size()) {
+                info.stdoutFile = parts.get(++i);
+                info.appendStdout = false;
+            } else if ((part.equals(">>")
+                    || part.equals("1>>"))
+                    && i + 1 < parts.size()) {
+                info.stdoutFile = parts.get(++i);
+                info.appendStdout = true;
+            } else if (part.equals("2>")
+                    && i + 1 < parts.size()) {
+                info.stderrFile = parts.get(++i);
+                info.appendStderr = false;
+            } else if (part.equals("2>>")
+                    && i + 1 < parts.size()) {
+                info.stderrFile = parts.get(++i);
+                info.appendStderr = true;
+            } else {
+                info.commandParts.add(part);
+            }
+        }
+
+        return info;
+    }
+
+    private static void runPipeline(
+            List<String> leftCommand,
+            List<String> rightCommand
+    ) throws Exception {
+        String leftExecutable =
+                findExecutable(leftCommand.get(0));
+
+        String rightExecutable =
+                findExecutable(rightCommand.get(0));
+
+        if (leftExecutable == null) {
+            System.err.println(
+                    leftCommand.get(0)
+                            + ": command not found"
+            );
+            return;
+        }
+
+        if (rightExecutable == null) {
+            System.err.println(
+                    rightCommand.get(0)
+                            + ": command not found"
+            );
+            return;
+        }
+
+        disableRawMode();
+
+        try {
+            ProcessBuilder leftBuilder =
+                    new ProcessBuilder(leftCommand);
+
+            ProcessBuilder rightBuilder =
+                    new ProcessBuilder(rightCommand);
+
+            leftBuilder.redirectInput(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+
+            leftBuilder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+
+            rightBuilder.redirectOutput(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+
+            rightBuilder.redirectError(
+                    ProcessBuilder.Redirect.INHERIT
+            );
+
+            Process leftProcess =
+                    leftBuilder.start();
+
+            Process rightProcess =
+                    rightBuilder.start();
+
+            Thread transferThread = new Thread(() -> {
+                try (
+                        InputStream input =
+                                leftProcess.getInputStream();
+
+                        OutputStream output =
+                                rightProcess.getOutputStream()
+                ) {
+                    input.transferTo(output);
+                } catch (Exception ignored) {
+                }
+            });
+
+            transferThread.start();
+
+            rightProcess.waitFor();
+
+            if (leftProcess.isAlive()) {
+                leftProcess.destroy();
+
+                if (leftProcess.isAlive()) {
+                    leftProcess.destroyForcibly();
+                }
+            }
+
+            transferThread.join();
+        } finally {
+            enableRawMode();
         }
     }
 
@@ -185,16 +313,19 @@ public class Main {
             return;
         }
 
-        String commandName = commandParts.get(1);
+        String commandName =
+                commandParts.get(1);
 
         if (BUILTINS.contains(commandName)) {
             output.println(
-                    commandName + " is a shell builtin"
+                    commandName
+                            + " is a shell builtin"
             );
             return;
         }
 
-        String path = findExecutable(commandName);
+        String path =
+                findExecutable(commandName);
 
         if (path != null) {
             output.println(
@@ -213,16 +344,25 @@ public class Main {
     ) {
         if (commandParts.size() >= 4
                 && commandParts.get(1).equals("-C")) {
-            String scriptPath = commandParts.get(2);
-            String commandName = commandParts.get(3);
+            String scriptPath =
+                    commandParts.get(2);
 
-            COMPLETIONS.put(commandName, scriptPath);
+            String commandName =
+                    commandParts.get(3);
+
+            COMPLETIONS.put(
+                    commandName,
+                    scriptPath
+            );
+
             return;
         }
 
         if (commandParts.size() >= 3
                 && commandParts.get(1).equals("-p")) {
-            String commandName = commandParts.get(2);
+            String commandName =
+                    commandParts.get(2);
+
             String scriptPath =
                     COMPLETIONS.get(commandName);
 
@@ -246,20 +386,21 @@ public class Main {
 
         if (commandParts.size() >= 3
                 && commandParts.get(1).equals("-r")) {
-            COMPLETIONS.remove(commandParts.get(2));
+            COMPLETIONS.remove(
+                    commandParts.get(2)
+            );
         }
     }
 
     private static void runExternalCommand(
             List<String> commandParts,
             boolean background,
-            String stdoutFile,
-            String stderrFile,
-            boolean appendStdout,
-            boolean appendStderr,
+            RedirectionInfo info,
             PrintStream error
     ) throws Exception {
-        String command = commandParts.get(0);
+        String command =
+                commandParts.get(0);
+
         String executablePath =
                 findExecutable(command);
 
@@ -277,12 +418,15 @@ public class Main {
                 ProcessBuilder.Redirect.INHERIT
         );
 
-        if (stdoutFile != null) {
-            File file = new File(stdoutFile);
+        if (info.stdoutFile != null) {
+            File file =
+                    new File(info.stdoutFile);
 
-            if (appendStdout) {
+            if (info.appendStdout) {
                 processBuilder.redirectOutput(
-                        ProcessBuilder.Redirect.appendTo(file)
+                        ProcessBuilder.Redirect.appendTo(
+                                file
+                        )
                 );
             } else {
                 processBuilder.redirectOutput(file);
@@ -293,12 +437,15 @@ public class Main {
             );
         }
 
-        if (stderrFile != null) {
-            File file = new File(stderrFile);
+        if (info.stderrFile != null) {
+            File file =
+                    new File(info.stderrFile);
 
-            if (appendStderr) {
+            if (info.appendStderr) {
                 processBuilder.redirectError(
-                        ProcessBuilder.Redirect.appendTo(file)
+                        ProcessBuilder.Redirect.appendTo(
+                                file
+                        )
                 );
             } else {
                 processBuilder.redirectError(file);
@@ -310,11 +457,17 @@ public class Main {
         }
 
         if (background) {
-            Process process = processBuilder.start();
-            int jobId = getNextAvailableJobId();
+            Process process =
+                    processBuilder.start();
+
+            int jobId =
+                    getNextAvailableJobId();
 
             String jobCommand =
-                    String.join(" ", commandParts);
+                    String.join(
+                            " ",
+                            commandParts
+                    );
 
             JOBS.add(
                     new Job(
@@ -333,15 +486,22 @@ public class Main {
             );
 
             System.out.println(
-                    "[" + jobId + "] " + process.pid()
+                    "["
+                            + jobId
+                            + "] "
+                            + process.pid()
             );
         } else {
             disableRawMode();
 
-            Process process = processBuilder.start();
-            process.waitFor();
+            try {
+                Process process =
+                        processBuilder.start();
 
-            enableRawMode();
+                process.waitFor();
+            } finally {
+                enableRawMode();
+            }
         }
     }
 
@@ -349,16 +509,16 @@ public class Main {
         int candidate = 1;
 
         while (true) {
-            boolean alreadyUsed = false;
+            boolean used = false;
 
             for (Job job : JOBS) {
                 if (job.id == candidate) {
-                    alreadyUsed = true;
+                    used = true;
                     break;
                 }
             }
 
-            if (!alreadyUsed) {
+            if (!used) {
                 return candidate;
             }
 
@@ -482,27 +642,23 @@ public class Main {
             return " ";
         }
 
-        Job newest = jobs.get(0);
-        Job previous = null;
+        int highest = -1;
+        int secondHighest = -1;
 
         for (Job candidate : jobs) {
-            if (candidate.id > newest.id) {
-                previous = newest;
-                newest = candidate;
-            } else if (candidate.id < newest.id) {
-                if (previous == null
-                        || candidate.id > previous.id) {
-                    previous = candidate;
-                }
+            if (candidate.id > highest) {
+                secondHighest = highest;
+                highest = candidate.id;
+            } else if (candidate.id > secondHighest) {
+                secondHighest = candidate.id;
             }
         }
 
-        if (job.id == newest.id) {
+        if (job.id == highest) {
             return "+";
         }
 
-        if (previous != null
-                && job.id == previous.id) {
+        if (job.id == secondHighest) {
             return "-";
         }
 
@@ -522,7 +678,8 @@ public class Main {
         boolean previousKeyWasTab = false;
 
         while (true) {
-            int value = System.in.read();
+            int value =
+                    System.in.read();
 
             if (value == -1) {
                 return null;
@@ -540,7 +697,9 @@ public class Main {
                         input.toString();
 
                 String commandName =
-                        getCommandName(currentInput);
+                        getCommandName(
+                                currentInput
+                        );
 
                 if (currentInput.contains(" ")
                         && COMPLETIONS.containsKey(
@@ -851,12 +1010,14 @@ public class Main {
         Process process =
                 processBuilder.start();
 
-        try (BufferedReader reader =
-                     new BufferedReader(
-                             new InputStreamReader(
-                                     process.getInputStream()
-                             )
-                     )) {
+        try (
+                BufferedReader reader =
+                        new BufferedReader(
+                                new InputStreamReader(
+                                        process.getInputStream()
+                                )
+                        )
+        ) {
             String line;
 
             while ((line =
@@ -999,7 +1160,8 @@ public class Main {
         for (int i = 1;
              i < values.size();
              i++) {
-            String value = values.get(i);
+            String value =
+                    values.get(i);
 
             while (!value.startsWith(prefix)) {
                 prefix = prefix.substring(
@@ -1058,7 +1220,8 @@ public class Main {
         for (int i = 0;
              i < input.length();
              i++) {
-            char ch = input.charAt(i);
+            char ch =
+                    input.charAt(i);
 
             if (insideSingleQuotes) {
                 if (ch == '\'') {
@@ -1113,6 +1276,15 @@ public class Main {
             } else if (ch == '"') {
                 insideDoubleQuotes = true;
                 argumentStarted = true;
+            } else if (ch == '|') {
+                addCurrentPart(
+                        parts,
+                        current,
+                        argumentStarted
+                );
+
+                parts.add("|");
+                argumentStarted = false;
             } else if (ch == '&') {
                 addCurrentPart(
                         parts,
@@ -1124,10 +1296,8 @@ public class Main {
                 argumentStarted = false;
             } else if (ch == '2'
                     && i + 2 < input.length()
-                    && input.charAt(i + 1)
-                    == '>'
-                    && input.charAt(i + 2)
-                    == '>') {
+                    && input.charAt(i + 1) == '>'
+                    && input.charAt(i + 2) == '>') {
                 addCurrentPart(
                         parts,
                         current,
@@ -1139,10 +1309,8 @@ public class Main {
                 i += 2;
             } else if (ch == '1'
                     && i + 2 < input.length()
-                    && input.charAt(i + 1)
-                    == '>'
-                    && input.charAt(i + 2)
-                    == '>') {
+                    && input.charAt(i + 1) == '>'
+                    && input.charAt(i + 2) == '>') {
                 addCurrentPart(
                         parts,
                         current,
@@ -1154,8 +1322,7 @@ public class Main {
                 i += 2;
             } else if (ch == '2'
                     && i + 1 < input.length()
-                    && input.charAt(i + 1)
-                    == '>') {
+                    && input.charAt(i + 1) == '>') {
                 addCurrentPart(
                         parts,
                         current,
@@ -1167,8 +1334,7 @@ public class Main {
                 i++;
             } else if (ch == '1'
                     && i + 1 < input.length()
-                    && input.charAt(i + 1)
-                    == '>') {
+                    && input.charAt(i + 1) == '>') {
                 addCurrentPart(
                         parts,
                         current,
@@ -1180,8 +1346,7 @@ public class Main {
                 i++;
             } else if (ch == '>'
                     && i + 1 < input.length()
-                    && input.charAt(i + 1)
-                    == '>') {
+                    && input.charAt(i + 1) == '>') {
                 addCurrentPart(
                         parts,
                         current,
@@ -1218,7 +1383,9 @@ public class Main {
         }
 
         if (argumentStarted) {
-            parts.add(current.toString());
+            parts.add(
+                    current.toString()
+            );
         }
 
         return parts;
@@ -1230,7 +1397,10 @@ public class Main {
             boolean argumentStarted
     ) {
         if (argumentStarted) {
-            parts.add(current.toString());
+            parts.add(
+                    current.toString()
+            );
+
             current.setLength(0);
         }
     }
