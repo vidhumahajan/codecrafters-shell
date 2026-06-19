@@ -16,6 +16,15 @@ public class Main {
             new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd"));
 
     public static void main(String[] args) throws Exception {
+
+        if (args.length > 0 && args[0].equals("--builtin")) {
+            List<String> builtinArguments =
+                    new ArrayList<>(Arrays.asList(args).subList(1, args.length));
+
+            executeBuiltin(builtinArguments);
+            return;
+        }
+
         BufferedReader reader =
                 new BufferedReader(new InputStreamReader(System.in));
 
@@ -49,8 +58,41 @@ public class Main {
         }
     }
 
-    private static void executeSingleCommand(List<String> parts) throws Exception {
+    private static void executeSingleCommand(List<String> parts)
+            throws Exception {
+
+        if (executeBuiltin(parts)) {
+            return;
+        }
+
         String command = parts.get(0);
+        String executablePath = findExecutable(command);
+
+        if (executablePath == null) {
+            System.out.println(command + ": command not found");
+            return;
+        }
+
+        parts.set(0, executablePath);
+
+        ProcessBuilder processBuilder = new ProcessBuilder(parts);
+        processBuilder.inheritIO();
+
+        Process process = processBuilder.start();
+        process.waitFor();
+    }
+
+    private static boolean executeBuiltin(List<String> parts) {
+
+        if (parts.isEmpty()) {
+            return false;
+        }
+
+        String command = parts.get(0);
+
+        if (!BUILTINS.contains(command)) {
+            return false;
+        }
 
         if (command.equals("exit")) {
             int exitCode = 0;
@@ -74,7 +116,7 @@ public class Main {
                 System.out.println();
             }
 
-            return;
+            return true;
         }
 
         if (command.equals("pwd")) {
@@ -82,12 +124,12 @@ public class Main {
                     Paths.get("").toAbsolutePath().normalize()
             );
 
-            return;
+            return true;
         }
 
         if (command.equals("type")) {
             if (parts.size() < 2) {
-                return;
+                return true;
             }
 
             String target = parts.get(1);
@@ -104,23 +146,10 @@ public class Main {
                 }
             }
 
-            return;
+            return true;
         }
 
-        String executablePath = findExecutable(command);
-
-        if (executablePath == null) {
-            System.out.println(command + ": command not found");
-            return;
-        }
-
-        parts.set(0, executablePath);
-
-        ProcessBuilder processBuilder = new ProcessBuilder(parts);
-        processBuilder.inheritIO();
-
-        Process process = processBuilder.start();
-        process.waitFor();
+        return true;
     }
 
     private static void executePipeline(List<String> pipelineParts)
@@ -136,17 +165,21 @@ public class Main {
             }
 
             String command = commandParts.get(0);
-            String executablePath = findExecutable(command);
+            ProcessBuilder processBuilder;
 
-            if (executablePath == null) {
-                System.out.println(command + ": command not found");
-                return;
+            if (BUILTINS.contains(command)) {
+                processBuilder = createBuiltinProcess(commandParts);
+            } else {
+                String executablePath = findExecutable(command);
+
+                if (executablePath == null) {
+                    System.out.println(command + ": command not found");
+                    return;
+                }
+
+                commandParts.set(0, executablePath);
+                processBuilder = new ProcessBuilder(commandParts);
             }
-
-            commandParts.set(0, executablePath);
-
-            ProcessBuilder processBuilder =
-                    new ProcessBuilder(commandParts);
 
             processBuilder.redirectError(
                     ProcessBuilder.Redirect.INHERIT
@@ -169,6 +202,29 @@ public class Main {
         for (Process process : processes) {
             process.waitFor();
         }
+    }
+
+    private static ProcessBuilder createBuiltinProcess(
+            List<String> commandParts) {
+
+        String javaExecutable = Paths.get(
+                System.getProperty("java.home"),
+                "bin",
+                "java"
+        ).toString();
+
+        String classPath = System.getProperty("java.class.path");
+
+        List<String> processCommand = new ArrayList<>();
+
+        processCommand.add(javaExecutable);
+        processCommand.add("-cp");
+        processCommand.add(classPath);
+        processCommand.add(Main.class.getName());
+        processCommand.add("--builtin");
+        processCommand.addAll(commandParts);
+
+        return new ProcessBuilder(processCommand);
     }
 
     private static List<String> splitPipeline(String input) {
@@ -251,6 +307,7 @@ public class Main {
                             || nextCharacter == '\\'
                             || nextCharacter == '$'
                             || nextCharacter == '`') {
+
                         current.append(nextCharacter);
                         i++;
                     } else {
@@ -294,12 +351,17 @@ public class Main {
     }
 
     private static String findExecutable(String command) {
+
         if (command.contains(File.separator)) {
             Path commandPath = Paths.get(command);
 
             if (Files.isRegularFile(commandPath)
                     && Files.isExecutable(commandPath)) {
-                return commandPath.toAbsolutePath().normalize().toString();
+
+                return commandPath
+                        .toAbsolutePath()
+                        .normalize()
+                        .toString();
             }
 
             return null;
@@ -319,6 +381,7 @@ public class Main {
 
             if (Files.isRegularFile(executablePath)
                     && Files.isExecutable(executablePath)) {
+
                 return executablePath
                         .toAbsolutePath()
                         .normalize()
