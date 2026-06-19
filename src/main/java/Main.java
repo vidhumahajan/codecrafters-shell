@@ -614,7 +614,7 @@ public class Main {
     }
 
     private static void handleJobs() {
-        reportCompletedJobs();
+        removeCompletedJobsSilently();
 
         List<BackgroundJob> activeJobs =
                 getActiveJobsByNumber();
