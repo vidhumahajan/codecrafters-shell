@@ -12,7 +12,8 @@ import java.util.Map;
 
 public class Main {
     private static final List<String> history = new ArrayList<>();
-    private static final Map<Integer, BackgroundJob> backgroundJobs = new HashMap<>();
+    private static final Map<Integer, BackgroundJob> backgroundJobs =
+            new HashMap<>();
 
     private static Path currentDirectory =
             Paths.get(System.getProperty("user.dir"))
@@ -22,9 +23,9 @@ public class Main {
     private static long nextJobSequence = 1;
 
     private static class ParsedInput {
-        List<List<String>> pipeline;
-        boolean background;
-        String command;
+        final List<List<String>> pipeline;
+        final boolean background;
+        final String command;
 
         ParsedInput(
                 List<List<String>> pipeline,
@@ -38,10 +39,10 @@ public class Main {
     }
 
     private static class BackgroundJob {
-        int number;
-        List<Process> processes;
-        String command;
-        long sequence;
+        final int number;
+        final List<Process> processes;
+        final String command;
+        final long sequence;
 
         BackgroundJob(
                 int number,
@@ -90,26 +91,28 @@ public class Main {
 
             history.add(input);
 
-            ParsedInput parsedInput = parseInput(input);
+            ParsedInput parsedInput =
+                    parseInput(input);
 
-            List<List<String>> pipeline =
-                    parsedInput.pipeline;
-
-            if (pipeline.isEmpty()) {
+            if (parsedInput.pipeline.isEmpty()) {
                 continue;
             }
 
             if (parsedInput.background) {
                 executeBackgroundPipeline(
-                        pipeline,
+                        parsedInput.pipeline,
                         parsedInput.command
                 );
-            } else if (pipeline.size() == 1) {
-                if (executeSingleCommand(pipeline.get(0))) {
+            } else if (parsedInput.pipeline.size() == 1) {
+                if (executeSingleCommand(
+                        parsedInput.pipeline.get(0)
+                )) {
                     break;
                 }
             } else {
-                executePipeline(pipeline);
+                executePipeline(
+                        parsedInput.pipeline
+                );
             }
         }
     }
@@ -121,42 +124,49 @@ public class Main {
             return false;
         }
 
-        String command = commandParts.get(0);
+        String command =
+                commandParts.get(0);
 
         switch (command) {
             case "exit":
                 return true;
 
             case "echo":
-                if (commandParts.size() > 1) {
-                    System.out.println(
-                            String.join(
-                                    " ",
-                                    commandParts.subList(
-                                            1,
-                                            commandParts.size()
-                                    )
-                            )
-                    );
-                } else {
-                    System.out.println();
-                }
+                System.out.println(
+                        commandParts.size() > 1
+                                ? String.join(
+                                        " ",
+                                        commandParts.subList(
+                                                1,
+                                                commandParts.size()
+                                        )
+                                )
+                                : ""
+                );
                 break;
 
             case "pwd":
-                System.out.println(currentDirectory);
+                System.out.println(
+                        currentDirectory
+                );
                 break;
 
             case "cd":
-                changeDirectory(commandParts);
+                changeDirectory(
+                        commandParts
+                );
                 break;
 
             case "type":
-                handleType(commandParts);
+                handleType(
+                        commandParts
+                );
                 break;
 
             case "history":
-                handleHistory(commandParts);
+                handleHistory(
+                        commandParts
+                );
                 break;
 
             case "jobs":
@@ -164,7 +174,9 @@ public class Main {
                 break;
 
             default:
-                executeExternalCommand(commandParts);
+                executeExternalCommand(
+                        commandParts
+                );
                 break;
         }
 
@@ -176,9 +188,12 @@ public class Main {
             String originalCommand
     ) {
         List<ProcessBuilder> builders =
-                createProcessBuilders(pipeline);
+                createProcessBuilders(
+                        pipeline
+                );
 
-        if (builders == null || builders.isEmpty()) {
+        if (builders == null
+                || builders.isEmpty()) {
             return;
         }
 
@@ -198,11 +213,17 @@ public class Main {
             List<Process> processes;
 
             if (builders.size() == 1) {
-                processes = new ArrayList<>();
-                processes.add(builders.get(0).start());
+                processes =
+                        new ArrayList<>();
+
+                processes.add(
+                        builders.get(0).start()
+                );
             } else {
                 processes =
-                        ProcessBuilder.startPipeline(builders);
+                        ProcessBuilder.startPipeline(
+                                builders
+                        );
             }
 
             try {
@@ -224,7 +245,10 @@ public class Main {
                             nextJobSequence++
                     );
 
-            backgroundJobs.put(jobNumber, job);
+            backgroundJobs.put(
+                    jobNumber,
+                    job
+            );
 
             System.out.println(
                     "[" + jobNumber + "] "
@@ -244,9 +268,12 @@ public class Main {
             List<List<String>> pipeline
     ) {
         List<ProcessBuilder> builders =
-                createProcessBuilders(pipeline);
+                createProcessBuilders(
+                        pipeline
+                );
 
-        if (builders == null || builders.isEmpty()) {
+        if (builders == null
+                || builders.isEmpty()) {
             return;
         }
 
@@ -264,7 +291,9 @@ public class Main {
                     );
 
             List<Process> processes =
-                    ProcessBuilder.startPipeline(builders);
+                    ProcessBuilder.startPipeline(
+                            builders
+                    );
 
             if (processes.isEmpty()) {
                 return;
@@ -289,7 +318,8 @@ public class Main {
         }
     }
 
-    private static List<ProcessBuilder> createProcessBuilders(
+    private static List<ProcessBuilder>
+    createProcessBuilders(
             List<List<String>> pipeline
     ) {
         List<ProcessBuilder> builders =
@@ -301,7 +331,9 @@ public class Main {
             }
 
             List<String> preparedCommand =
-                    preparePipelineCommand(commandParts);
+                    preparePipelineCommand(
+                            commandParts
+                    );
 
             if (preparedCommand == null) {
                 System.out.println(
@@ -313,13 +345,17 @@ public class Main {
             }
 
             ProcessBuilder builder =
-                    new ProcessBuilder(preparedCommand);
+                    new ProcessBuilder(
+                            preparedCommand
+                    );
 
             builder.directory(
                     currentDirectory.toFile()
             );
 
-            builders.add(builder);
+            builders.add(
+                    builder
+            );
         }
 
         return builders;
@@ -328,11 +364,14 @@ public class Main {
     private static List<String> preparePipelineCommand(
             List<String> commandParts
     ) {
-        String command = commandParts.get(0);
+        String command =
+                commandParts.get(0);
 
         switch (command) {
             case "echo":
-                return prepareEchoCommand(commandParts);
+                return prepareEchoCommand(
+                        commandParts
+                );
 
             case "pwd":
                 return List.of(
@@ -345,10 +384,14 @@ public class Main {
                 );
 
             case "type":
-                return prepareTypeCommand(commandParts);
+                return prepareTypeCommand(
+                        commandParts
+                );
 
             case "history":
-                return prepareHistoryCommand(commandParts);
+                return prepareHistoryCommand(
+                        commandParts
+                );
 
             case "jobs":
                 return prepareJobsCommand();
@@ -369,16 +412,23 @@ public class Main {
 
             default:
                 String executablePath =
-                        findExecutable(command);
+                        findExecutable(
+                                command
+                        );
 
                 if (executablePath == null) {
                     return null;
                 }
 
                 List<String> result =
-                        new ArrayList<>(commandParts);
+                        new ArrayList<>(
+                                commandParts
+                        );
 
-                result.set(0, executablePath);
+                result.set(
+                        0,
+                        executablePath
+                );
 
                 return result;
         }
@@ -387,17 +437,16 @@ public class Main {
     private static List<String> prepareEchoCommand(
             List<String> commandParts
     ) {
-        String output = "";
-
-        if (commandParts.size() > 1) {
-            output = String.join(
-                    " ",
-                    commandParts.subList(
-                            1,
-                            commandParts.size()
-                    )
-            );
-        }
+        String output =
+                commandParts.size() > 1
+                        ? String.join(
+                                " ",
+                                commandParts.subList(
+                                        1,
+                                        commandParts.size()
+                                )
+                        )
+                        : "";
 
         return List.of(
                 "/bin/sh",
@@ -418,24 +467,25 @@ public class Main {
             );
         }
 
-        String target = commandParts.get(1);
+        String target =
+                commandParts.get(1);
+
         String output;
 
         if (isBuiltin(target)) {
             output =
-                    target + " is a shell builtin";
+                    target
+                            + " is a shell builtin";
         } else {
             String executablePath =
                     findExecutable(target);
 
-            if (executablePath != null) {
-                output =
-                        target + " is "
-                                + executablePath;
-            } else {
-                output =
-                        target + ": not found";
-            }
+            output =
+                    executablePath == null
+                            ? target + ": not found"
+                            : target
+                                    + " is "
+                                    + executablePath;
         }
 
         return List.of(
@@ -450,7 +500,9 @@ public class Main {
             List<String> commandParts
     ) {
         int count =
-                getHistoryCount(commandParts);
+                getHistoryCount(
+                        commandParts
+                );
 
         int startIndex =
                 Math.max(
@@ -464,7 +516,6 @@ public class Main {
         for (int i = startIndex;
              i < history.size();
              i++) {
-
             output.append(
                     String.format(
                             "%5d  %s%n",
@@ -485,39 +536,14 @@ public class Main {
     }
 
     private static List<String> prepareJobsCommand() {
-        removeCompletedJobsSilently();
-
-        StringBuilder output =
-                new StringBuilder();
-
-        List<BackgroundJob> activeJobs =
-                getActiveJobsByNumber();
-
-        Map<Integer, Character> markers =
-                getJobMarkers();
-
-        for (BackgroundJob job : activeJobs) {
-            output.append(
-                    String.format(
-                            "[%d]%c  %-24s%s &%n",
-                            job.number,
-                            markers.getOrDefault(
-                                    job.number,
-                                    ' '
-                            ),
-                            "Running",
-                            job.command
-                    )
-            );
-        }
+        String output =
+                buildJobsOutputAndRemoveCompleted();
 
         return List.of(
                 "/bin/sh",
                 "-c",
                 "printf '%s' "
-                        + shellQuote(
-                                output.toString()
-                        )
+                        + shellQuote(output)
         );
     }
 
@@ -532,7 +558,8 @@ public class Main {
 
         if (executablePath == null) {
             System.out.println(
-                    command + ": command not found"
+                    command
+                            + ": command not found"
             );
 
             return;
@@ -540,7 +567,9 @@ public class Main {
 
         try {
             List<String> processCommand =
-                    new ArrayList<>(commandParts);
+                    new ArrayList<>(
+                            commandParts
+                    );
 
             processCommand.set(
                     0,
@@ -548,7 +577,9 @@ public class Main {
             );
 
             ProcessBuilder builder =
-                    new ProcessBuilder(processCommand);
+                    new ProcessBuilder(
+                            processCommand
+                    );
 
             builder.directory(
                     currentDirectory.toFile()
@@ -562,7 +593,8 @@ public class Main {
             process.waitFor();
         } catch (Exception exception) {
             System.out.println(
-                    command + ": command not found"
+                    command
+                            + ": command not found"
             );
         }
     }
@@ -571,7 +603,9 @@ public class Main {
             List<String> commandParts
     ) {
         int count =
-                getHistoryCount(commandParts);
+                getHistoryCount(
+                        commandParts
+                );
 
         int startIndex =
                 Math.max(
@@ -582,7 +616,6 @@ public class Main {
         for (int i = startIndex;
              i < history.size();
              i++) {
-
             System.out.printf(
                     "%5d  %s%n",
                     i + 1,
@@ -594,7 +627,8 @@ public class Main {
     private static int getHistoryCount(
             List<String> commandParts
     ) {
-        int count = history.size();
+        int count =
+                history.size();
 
         if (commandParts.size() > 1) {
             try {
@@ -614,28 +648,64 @@ public class Main {
     }
 
     private static void handleJobs() {
-        removeCompletedJobsSilently();
+        System.out.print(
+                buildJobsOutputAndRemoveCompleted()
+        );
 
-        List<BackgroundJob> activeJobs =
-                getActiveJobsByNumber();
+        System.out.flush();
+    }
+
+    private static String
+    buildJobsOutputAndRemoveCompleted() {
+        List<BackgroundJob> jobs =
+                getJobsByNumber();
 
         Map<Integer, Character> markers =
                 getJobMarkers();
 
-        for (BackgroundJob job : activeJobs) {
-            System.out.printf(
-                    "[%d]%c  %-24s%s &%n",
-                    job.number,
-                    markers.getOrDefault(
+        List<Integer> completedJobNumbers =
+                new ArrayList<>();
+
+        StringBuilder output =
+                new StringBuilder();
+
+        for (BackgroundJob job : jobs) {
+            boolean alive =
+                    job.isAlive();
+
+            String status =
+                    alive
+                            ? "Running"
+                            : "Done";
+
+            output.append(
+                    String.format(
+                            "[%d]%c  %-24s%s &%n",
                             job.number,
-                            ' '
-                    ),
-                    "Running",
-                    job.command
+                            markers.getOrDefault(
+                                    job.number,
+                                    ' '
+                            ),
+                            status,
+                            job.command
+                    )
+            );
+
+            if (!alive) {
+                completedJobNumbers.add(
+                        job.number
+                );
+            }
+        }
+
+        for (int jobNumber
+                : completedJobNumbers) {
+            backgroundJobs.remove(
+                    jobNumber
             );
         }
 
-        System.out.flush();
+        return output.toString();
     }
 
     private static void reportCompletedJobs() {
@@ -651,7 +721,6 @@ public class Main {
 
         for (BackgroundJob job
                 : backgroundJobs.values()) {
-
             if (!job.isAlive()) {
                 completedJobs.add(job);
             }
@@ -663,7 +732,8 @@ public class Main {
                 )
         );
 
-        for (BackgroundJob job : completedJobs) {
+        for (BackgroundJob job
+                : completedJobs) {
             System.out.printf(
                     "[%d]%c  %-24s%s%n",
                     job.number,
@@ -676,8 +746,11 @@ public class Main {
             );
         }
 
-        for (BackgroundJob job : completedJobs) {
-            backgroundJobs.remove(job.number);
+        for (BackgroundJob job
+                : completedJobs) {
+            backgroundJobs.remove(
+                    job.number
+            );
         }
 
         if (!completedJobs.isEmpty()) {
@@ -685,45 +758,20 @@ public class Main {
         }
     }
 
-    private static void removeCompletedJobsSilently() {
-        List<Integer> completedJobs =
-                new ArrayList<>();
-
-        for (Map.Entry<Integer, BackgroundJob> entry
-                : backgroundJobs.entrySet()) {
-
-            if (!entry.getValue().isAlive()) {
-                completedJobs.add(
-                        entry.getKey()
-                );
-            }
-        }
-
-        for (int number : completedJobs) {
-            backgroundJobs.remove(number);
-        }
-    }
-
     private static List<BackgroundJob>
-    getActiveJobsByNumber() {
-        List<BackgroundJob> activeJobs =
-                new ArrayList<>();
+    getJobsByNumber() {
+        List<BackgroundJob> jobs =
+                new ArrayList<>(
+                        backgroundJobs.values()
+                );
 
-        for (BackgroundJob job
-                : backgroundJobs.values()) {
-
-            if (job.isAlive()) {
-                activeJobs.add(job);
-            }
-        }
-
-        activeJobs.sort(
+        jobs.sort(
                 Comparator.comparingInt(
                         job -> job.number
                 )
         );
 
-        return activeJobs;
+        return jobs;
     }
 
     private static Map<Integer, Character>
@@ -761,8 +809,6 @@ public class Main {
     }
 
     private static int getAvailableJobNumber() {
-        removeCompletedJobsSilently();
-
         int number = 1;
 
         while (backgroundJobs.containsKey(number)) {
@@ -836,7 +882,8 @@ public class Main {
                         .normalize();
 
         if (Files.isDirectory(targetPath)) {
-            currentDirectory = targetPath;
+            currentDirectory =
+                    targetPath;
         } else {
             System.out.println(
                     "cd: "
@@ -858,7 +905,8 @@ public class Main {
 
         if (isBuiltin(target)) {
             System.out.println(
-                    target + " is a shell builtin"
+                    target
+                            + " is a shell builtin"
             );
 
             return;
@@ -869,12 +917,14 @@ public class Main {
 
         if (executablePath != null) {
             System.out.println(
-                    target + " is "
+                    target
+                            + " is "
                             + executablePath
             );
         } else {
             System.out.println(
-                    target + ": not found"
+                    target
+                            + ": not found"
             );
         }
     }
@@ -912,7 +962,6 @@ public class Main {
 
             if (Files.isRegularFile(executable)
                     && Files.isExecutable(executable)) {
-
                 return executable.toString();
             }
 
@@ -940,7 +989,6 @@ public class Main {
 
             if (Files.isRegularFile(executable)
                     && Files.isExecutable(executable)) {
-
                 return executable.toString();
             }
         }
@@ -962,8 +1010,6 @@ public class Main {
     private static ParsedInput parseInput(
             String input
     ) {
-        boolean background = false;
-
         int lastIndex =
                 input.length() - 1;
 
@@ -971,30 +1017,24 @@ public class Main {
                 && Character.isWhitespace(
                         input.charAt(lastIndex)
                 )) {
-
             lastIndex--;
         }
 
-        String commandText;
+        boolean background =
+                lastIndex >= 0
+                        && input.charAt(lastIndex) == '&'
+                        && isOutsideQuotes(
+                                input,
+                                lastIndex
+                        );
 
-        if (lastIndex >= 0
-                && input.charAt(lastIndex) == '&'
-                && isOutsideQuotes(
-                        input,
-                        lastIndex
-                )) {
-
-            background = true;
-
-            commandText =
-                    input.substring(
-                            0,
-                            lastIndex
-                    ).trim();
-        } else {
-            commandText =
-                    input.trim();
-        }
+        String commandText =
+                background
+                        ? input.substring(
+                                0,
+                                lastIndex
+                        ).trim()
+                        : input.trim();
 
         return new ParsedInput(
                 parsePipeline(commandText),
@@ -1007,14 +1047,18 @@ public class Main {
             String input,
             int targetIndex
     ) {
-        boolean insideSingleQuotes = false;
-        boolean insideDoubleQuotes = false;
-        boolean escaping = false;
+        boolean insideSingleQuotes =
+                false;
+
+        boolean insideDoubleQuotes =
+                false;
+
+        boolean escaping =
+                false;
 
         for (int i = 0;
              i < targetIndex;
              i++) {
-
             char character =
                     input.charAt(i);
 
@@ -1025,19 +1069,16 @@ public class Main {
 
             if (character == '\\'
                     && !insideSingleQuotes) {
-
                 escaping = true;
                 continue;
             }
 
             if (character == '\''
                     && !insideDoubleQuotes) {
-
                 insideSingleQuotes =
                         !insideSingleQuotes;
             } else if (character == '"'
                     && !insideSingleQuotes) {
-
                 insideDoubleQuotes =
                         !insideDoubleQuotes;
             }
@@ -1059,20 +1100,29 @@ public class Main {
         StringBuilder currentToken =
                 new StringBuilder();
 
-        boolean insideSingleQuotes = false;
-        boolean insideDoubleQuotes = false;
-        boolean escaping = false;
-        boolean tokenStarted = false;
+        boolean insideSingleQuotes =
+                false;
+
+        boolean insideDoubleQuotes =
+                false;
+
+        boolean escaping =
+                false;
+
+        boolean tokenStarted =
+                false;
 
         for (int i = 0;
              i < input.length();
              i++) {
-
             char character =
                     input.charAt(i);
 
             if (escaping) {
-                currentToken.append(character);
+                currentToken.append(
+                        character
+                );
+
                 tokenStarted = true;
                 escaping = false;
                 continue;
@@ -1080,10 +1130,8 @@ public class Main {
 
             if (character == '\\'
                     && !insideSingleQuotes) {
-
                 if (insideDoubleQuotes
                         && i + 1 < input.length()) {
-
                     char nextCharacter =
                             input.charAt(i + 1);
 
@@ -1091,10 +1139,12 @@ public class Main {
                             || nextCharacter == '"'
                             || nextCharacter == '$'
                             || nextCharacter == '`') {
-
                         escaping = true;
                     } else {
-                        currentToken.append(character);
+                        currentToken.append(
+                                character
+                        );
+
                         tokenStarted = true;
                     }
                 } else {
@@ -1106,7 +1156,6 @@ public class Main {
 
             if (character == '\''
                     && !insideDoubleQuotes) {
-
                 insideSingleQuotes =
                         !insideSingleQuotes;
 
@@ -1116,7 +1165,6 @@ public class Main {
 
             if (character == '"'
                     && !insideSingleQuotes) {
-
                 insideDoubleQuotes =
                         !insideDoubleQuotes;
 
@@ -1127,7 +1175,6 @@ public class Main {
             if (character == '|'
                     && !insideSingleQuotes
                     && !insideDoubleQuotes) {
-
                 if (tokenStarted) {
                     currentCommand.add(
                             currentToken.toString()
@@ -1138,7 +1185,10 @@ public class Main {
                 }
 
                 if (!currentCommand.isEmpty()) {
-                    pipeline.add(currentCommand);
+                    pipeline.add(
+                            currentCommand
+                    );
+
                     currentCommand =
                             new ArrayList<>();
                 }
@@ -1149,7 +1199,6 @@ public class Main {
             if (Character.isWhitespace(character)
                     && !insideSingleQuotes
                     && !insideDoubleQuotes) {
-
                 if (tokenStarted) {
                     currentCommand.add(
                             currentToken.toString()
@@ -1162,7 +1211,10 @@ public class Main {
                 continue;
             }
 
-            currentToken.append(character);
+            currentToken.append(
+                    character
+            );
+
             tokenStarted = true;
         }
 
@@ -1178,7 +1230,9 @@ public class Main {
         }
 
         if (!currentCommand.isEmpty()) {
-            pipeline.add(currentCommand);
+            pipeline.add(
+                    currentCommand
+            );
         }
 
         return pipeline;
