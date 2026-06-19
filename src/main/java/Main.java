@@ -6,11 +6,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 public class Main {
 
@@ -18,13 +18,15 @@ public class Main {
             new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd"));
 
     private static final Map<Integer, Job> BACKGROUND_JOBS =
-            new HashMap<>();
+            new TreeMap<>();
 
     private static final class Job {
         private final List<Process> processes;
+        private final String command;
 
-        private Job(List<Process> processes) {
+        private Job(List<Process> processes, String command) {
             this.processes = processes;
+            this.command = command;
         }
 
         private boolean isFinished() {
@@ -68,7 +70,7 @@ public class Main {
                 new BufferedReader(new InputStreamReader(System.in));
 
         while (true) {
-            cleanupFinishedJobs();
+            reportFinishedJobs();
 
             System.out.print("$ ");
             System.out.flush();
@@ -90,7 +92,10 @@ public class Main {
                     splitPipeline(parsedCommand.command);
 
             if (parsedCommand.background) {
-                executeBackgroundCommand(pipelineParts);
+                executeBackgroundCommand(
+                        pipelineParts,
+                        parsedCommand.command
+                );
             } else if (pipelineParts.size() > 1) {
                 executeForegroundPipeline(pipelineParts);
             } else {
@@ -152,7 +157,8 @@ public class Main {
     }
 
     private static void executeBackgroundCommand(
-            List<String> pipelineParts
+            List<String> pipelineParts,
+            String originalCommand
     ) throws Exception {
 
         List<ProcessBuilder> processBuilders =
@@ -191,7 +197,7 @@ public class Main {
                     ProcessBuilder.startPipeline(processBuilders);
         }
 
-        registerBackgroundJob(processes);
+        registerBackgroundJob(processes, originalCommand);
     }
 
     private static List<ProcessBuilder> createPipelineProcessBuilders(
@@ -365,10 +371,11 @@ public class Main {
     }
 
     private static void registerBackgroundJob(
-            List<Process> processes
+            List<Process> processes,
+            String command
     ) {
 
-        cleanupFinishedJobs();
+        reportFinishedJobs();
 
         int jobNumber = 1;
 
@@ -376,7 +383,7 @@ public class Main {
             jobNumber++;
         }
 
-        Job job = new Job(processes);
+        Job job = new Job(processes, command);
 
         BACKGROUND_JOBS.put(jobNumber, job);
 
@@ -387,7 +394,7 @@ public class Main {
         System.out.flush();
     }
 
-    private static void cleanupFinishedJobs() {
+    private static void reportFinishedJobs() {
 
         List<Integer> finishedJobs =
                 new ArrayList<>();
@@ -396,12 +403,23 @@ public class Main {
                 : BACKGROUND_JOBS.entrySet()) {
 
             if (entry.getValue().isFinished()) {
+                System.out.printf(
+                        "[%d]+  %-24s%s%n",
+                        entry.getKey(),
+                        "Done",
+                        entry.getValue().command
+                );
+
                 finishedJobs.add(entry.getKey());
             }
         }
 
         for (Integer jobNumber : finishedJobs) {
             BACKGROUND_JOBS.remove(jobNumber);
+        }
+
+        if (!finishedJobs.isEmpty()) {
+            System.out.flush();
         }
     }
 
@@ -467,8 +485,11 @@ public class Main {
 
     private static List<String> splitPipeline(String input) {
 
-        List<String> parts = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
+        List<String> parts =
+                new ArrayList<>();
+
+        StringBuilder current =
+                new StringBuilder();
 
         boolean singleQuote = false;
         boolean doubleQuote = false;
@@ -505,22 +526,30 @@ public class Main {
                     && !singleQuote
                     && !doubleQuote) {
 
-                parts.add(current.toString().trim());
+                parts.add(
+                        current.toString().trim()
+                );
+
                 current.setLength(0);
             } else {
                 current.append(character);
             }
         }
 
-        parts.add(current.toString().trim());
+        parts.add(
+                current.toString().trim()
+        );
 
         return parts;
     }
 
     private static List<String> tokenize(String input) {
 
-        List<String> tokens = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
+        List<String> tokens =
+                new ArrayList<>();
+
+        StringBuilder current =
+                new StringBuilder();
 
         boolean singleQuote = false;
         boolean doubleQuote = false;
@@ -576,12 +605,18 @@ public class Main {
             } else if (character == '\\'
                     && i + 1 < input.length()) {
 
-                current.append(input.charAt(i + 1));
+                current.append(
+                        input.charAt(i + 1)
+                );
+
                 i++;
                 tokenStarted = true;
             } else if (Character.isWhitespace(character)) {
                 if (tokenStarted) {
-                    tokens.add(current.toString());
+                    tokens.add(
+                            current.toString()
+                    );
+
                     current.setLength(0);
                     tokenStarted = false;
                 }
@@ -592,7 +627,9 @@ public class Main {
         }
 
         if (tokenStarted) {
-            tokens.add(current.toString());
+            tokens.add(
+                    current.toString()
+            );
         }
 
         return tokens;
@@ -601,7 +638,8 @@ public class Main {
     private static String findExecutable(String command) {
 
         if (command.contains(File.separator)) {
-            Path commandPath = Paths.get(command);
+            Path commandPath =
+                    Paths.get(command);
 
             if (Files.isRegularFile(commandPath)
                     && Files.isExecutable(commandPath)) {
