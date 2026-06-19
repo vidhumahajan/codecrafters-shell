@@ -15,7 +15,9 @@ import java.util.TreeMap;
 public class Main {
 
     private static final Set<String> BUILTINS =
-            new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd"));
+            new HashSet<>(Arrays.asList(
+                    "exit", "echo", "type", "pwd", "jobs"
+            ));
 
     private static final Map<Integer, Job> BACKGROUND_JOBS =
             new TreeMap<>();
@@ -341,6 +343,11 @@ public class Main {
             return true;
         }
 
+        if (command.equals("jobs")) {
+            printJobs();
+            return true;
+        }
+
         return true;
     }
 
@@ -390,6 +397,28 @@ public class Main {
         System.out.println(
                 "[" + jobNumber + "] " + job.pid()
         );
+
+        System.out.flush();
+    }
+
+    private static void printJobs() {
+
+        reportFinishedJobs();
+
+        for (Map.Entry<Integer, Job> entry
+                : BACKGROUND_JOBS.entrySet()) {
+
+            Job job = entry.getValue();
+
+            if (!job.isFinished()) {
+                System.out.printf(
+                        "[%d]+  %-24s%s%n",
+                        entry.getKey(),
+                        "Running",
+                        job.command
+                );
+            }
+        }
 
         System.out.flush();
     }
