@@ -47,6 +47,10 @@ public class Main {
 
     private static List<JobInfo> backgroundJobs = new ArrayList<>();
 
+    // Registry of programmable completions: command name -> "MODE:argument"
+    // e.g. "git" -> "-C:/tmp/cow/singleCompleter"
+    private static java.util.Map<String, String> completionRegistry = new java.util.HashMap<>();
+
     private static List<String> parseCommand(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -318,7 +322,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String command) {
-        return Set.of("exit", "echo", "type", "pwd", "cd", "jobs").contains(command);
+        return Set.of("exit", "echo", "type", "pwd", "cd", "jobs", "complete").contains(command);
     }
 
     private interface PipelineProcess {
@@ -400,7 +404,7 @@ public class Main {
                 writer.println("type: not found");
             } else {
                 String arg = parts.get(1);
-                Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs");
+                Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs", "complete");
                 if (builtins.contains(arg)) {
                     writer.println(arg + " is a shell builtin");
                 } else {
@@ -432,6 +436,8 @@ public class Main {
             }
         } else if (command.equals("jobs")) {
             checkAndPrintJobs(writer, true);
+        } else if (command.equals("complete")) {
+            handleCompleteCommand(parts);
         }
     }
 
@@ -497,6 +503,55 @@ public class Main {
         }
     }
 
+    // Handles "complete -C <script> <name...>", "complete -F <func> <name...>"
+    // and "complete -r [<name...>]" (register / unregister a completion spec).
+    // Matches real bash: prints nothing to stdout on success.
+    private static void handleCompleteCommand(List<String> parts) {
+        String mode = null;
+        String completerArg = null;
+        boolean removeMode = false;
+        List<String> names = new ArrayList<>();
+
+        int i = 1;
+        while (i < parts.size()) {
+            String tok = parts.get(i);
+
+            switch (tok) {
+                case "-C":
+                case "-F":
+                    mode = tok;
+                    if (i + 1 < parts.size()) {
+                        completerArg = parts.get(++i);
+                    }
+                    break;
+                case "-r":
+                    removeMode = true;
+                    break;
+                default:
+                    names.add(tok);
+                    break;
+            }
+            i++;
+        }
+
+        if (removeMode) {
+            if (names.isEmpty()) {
+                completionRegistry.clear();
+            } else {
+                for (String name : names) {
+                    completionRegistry.remove(name);
+                }
+            }
+            return;
+        }
+
+        if (mode != null && completerArg != null) {
+            for (String name : names) {
+                completionRegistry.put(name, mode + ":" + completerArg);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
 
@@ -506,7 +561,8 @@ public class Main {
                 "type",
                 "pwd",
                 "cd",
-                "jobs"
+                "jobs",
+                "complete"
         );
 
         File currentDir
@@ -695,6 +751,8 @@ public class Main {
                 }
             } else if (command.equals("jobs")) {
                 checkAndPrintJobs(System.out, true);
+            } else if (command.equals("complete")) {
+                handleCompleteCommand(parts);
             } else {
                 File executable
                         = findExecutable(command);
