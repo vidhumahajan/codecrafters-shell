@@ -8,7 +8,9 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
 
@@ -46,6 +48,7 @@ public class Main {
     }
 
     private static List<JobInfo> backgroundJobs = new ArrayList<>();
+    private static Map<String, String> completionCommands = new HashMap<>();
 
     private static List<String> parseCommand(String input) {
         List<String> args = new ArrayList<>();
@@ -223,7 +226,6 @@ public class Main {
             boolean append) throws Exception {
         try (FileOutputStream ignored
                 = new FileOutputStream(fileName, append)) {
-            // create/truncate file only
         }
     }
 
@@ -318,7 +320,27 @@ public class Main {
     }
 
     private static boolean isBuiltin(String command) {
-        return Set.of("exit", "echo", "type", "pwd", "cd", "jobs").contains(command);
+        return Set.of("exit", "echo", "type", "pwd", "cd", "jobs", "complete").contains(command);
+    }
+
+    private static void handleComplete(List<String> parts) {
+        if (parts.size() >= 4 && parts.get(1).equals("-C")) {
+            String completerCommand = parts.get(2);
+
+            for (int i = 3; i < parts.size(); i++) {
+                completionCommands.put(parts.get(i), completerCommand);
+            }
+
+            return;
+        }
+
+        if (parts.size() >= 3 && parts.get(1).equals("-r")) {
+            for (int i = 2; i < parts.size(); i++) {
+                completionCommands.remove(parts.get(i));
+            }
+
+            return;
+        }
     }
 
     private interface PipelineProcess {
@@ -329,12 +351,22 @@ public class Main {
 
     private static class ExternalPipelineProcess implements PipelineProcess {
         private final Process process;
+
         ExternalPipelineProcess(Process process) {
             this.process = process;
         }
-        public InputStream getInputStream() { return process.getInputStream(); }
-        public OutputStream getOutputStream() { return process.getOutputStream(); }
-        public void waitFor() throws Exception { process.waitFor(); }
+
+        public InputStream getInputStream() {
+            return process.getInputStream();
+        }
+
+        public OutputStream getOutputStream() {
+            return process.getOutputStream();
+        }
+
+        public void waitFor() throws Exception {
+            process.waitFor();
+        }
     }
 
     private static class BuiltinPipelineProcess implements PipelineProcess {
@@ -365,25 +397,35 @@ public class Main {
                     if (this.stdoutOut != null) {
                         try {
                             this.stdoutOut.close();
-                        } catch (IOException ignored) {}
+                        } catch (IOException ignored) {
+                        }
                     }
                     try {
                         this.stdinIn.close();
-                    } catch (IOException ignored) {}
+                    } catch (IOException ignored) {
+                    }
                     try {
                         this.stdinOut.close();
-                    } catch (IOException ignored) {}
+                    } catch (IOException ignored) {
+                    }
                 }
             });
             this.thread.start();
         }
 
-        public InputStream getInputStream() { return stdoutIn; }
-        public OutputStream getOutputStream() { return stdinOut; }
+        public InputStream getInputStream() {
+            return stdoutIn;
+        }
+
+        public OutputStream getOutputStream() {
+            return stdinOut;
+        }
+
         public void waitFor() throws Exception {
             try {
                 thread.join();
-            } catch (InterruptedException ignored) {}
+            } catch (InterruptedException ignored) {
+            }
         }
     }
 
@@ -400,7 +442,7 @@ public class Main {
                 writer.println("type: not found");
             } else {
                 String arg = parts.get(1);
-                Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs");
+                Set<String> builtins = Set.of("exit", "echo", "type", "pwd", "cd", "jobs", "complete");
                 if (builtins.contains(arg)) {
                     writer.println(arg + " is a shell builtin");
                 } else {
@@ -432,6 +474,8 @@ public class Main {
             }
         } else if (command.equals("jobs")) {
             checkAndPrintJobs(writer, true);
+        } else if (command.equals("complete")) {
+            handleComplete(parts);
         }
     }
 
@@ -506,7 +550,8 @@ public class Main {
                 "type",
                 "pwd",
                 "cd",
-                "jobs"
+                "jobs",
+                "complete"
         );
 
         File currentDir
@@ -516,7 +561,9 @@ public class Main {
         while (true) {
             try {
                 Thread.sleep(50);
-            } catch (InterruptedException ignored) {}
+            } catch (InterruptedException ignored) {
+            }
+
             checkAndPrintJobs(System.out, false);
 
             System.out.print("$ ");
@@ -695,6 +742,8 @@ public class Main {
                 }
             } else if (command.equals("jobs")) {
                 checkAndPrintJobs(System.out, true);
+            } else if (command.equals("complete")) {
+                handleComplete(parts);
             } else {
                 File executable
                         = findExecutable(command);
