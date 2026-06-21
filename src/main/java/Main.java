@@ -519,7 +519,7 @@ public class Main {
             } catch (InterruptedException ignored) {}
             checkAndPrintJobs(System.out, false);
 
-            System.out.print("$");
+            System.out.print("$ ");
             System.out.flush();
 
             String cmd = sc.nextLine();
